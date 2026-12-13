@@ -75,8 +75,8 @@ the C code and most of the documentation were written largely by the AI, directe
 
 ## Status
 
-1.1.0: the whole game is implemented and every part was tested on its own, but nobody has played it through to
-the end yet. Bug reports are welcome (issues). 1.1 adds the classic view.
+1.1.1: the whole game is implemented and every part was tested on its own, but nobody has played it through to
+the end yet. Bug reports are welcome (issues). 1.1 added the classic view, 1.1.1 a proper Android launcher icon.
 
 ## Legal
 

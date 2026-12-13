@@ -1,4 +1,4 @@
-Day of the Viper 3D 1.1.0 - unofficial reimplementation of Day of the Viper (Accolade 1989)
+Day of the Viper 3D 1.1.1 - unofficial reimplementation of Day of the Viper (Accolade 1989)
 https://github.com/olivergrosche/day-of-the-viper-3d
 
 YOU NEED YOUR OWN COPY OF THE ORIGINAL DOS GAME. No game files are included.
