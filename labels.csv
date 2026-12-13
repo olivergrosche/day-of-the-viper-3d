@@ -1,0 +1,263 @@
+addr,name,comment
+0x15168,_astart,MSC crt0 entry 1515:0018
+0x02998,main,
+0x02A3A,game_init,loads PICS sheets
+0x11A18,load_sdw,"asm: (name, width, flag) open/alloc/read/decode SDW picture"
+0x11BE7,sdw_decode_pairs,"mode 0: [colour,count]"
+0x11C30,sdw_decode_triplets,"mode 1: [c1c2,n1,n2]"
+0x11C9E,sdw_hline,draw run; dispatch per video mode via cs:[0x0639+mode]
+0x00C96,load_guard,"(n) reads GUARDS\GUARDn.SDW: getw nwords, getw ?, nwords*2 bytes -> DS:0xA6CA"
+0x16458,itoa,
+0x163B6,strcpy,
+0x16376,strcat,
+0x157EC,fopen,
+0x164CC,getw,
+0x15818,_filbuf,getc slow path
+0x156F0,fclose,
+0x153BA,_chkstk,"ax = locals size"
+DS:0x7D95,sdw_x0,picture origin x
+DS:0x7D97,sdw_y,current row (decremented)
+DS:0x7D8B,draw_colour,
+DS:0x7D8E,video_mode_idx,index*2 into draw jump tables
+DS:0x80FA,sdw_cur_x,
+DS:0xEB26,guard_nwords,
+DS:0x9D70,guard_hdr2,second header word of GUARD file (120?)
+DS:0xA6CA,guard_data,guard sprite RLE buffer
+0x13CFD,gfx_set_color,"asm: colour -> DS:0x7D8C (CGA: mapped via DS:0x7DD9), per-video-mode jump table"
+0x140A0,gfx_set_style,"asm: (n & 7) -> DS:0x7D8A, word from table DS:0x7DC9 -> DS:0x7DC5, per-video-mode jump table"
+0x002A6,load_maze_wk,"(char *num) reads MAZES\MAZE<num>.WK: 39x21 cells + 22 state words"
+0x00504,save_game,writes MAZES\SAVEGAME.SAV (wb)
+DS:0x8760,maze_cells,"int[39][21] column-major: cell(x,y) = DS:0x8760 + x*0x2A + y*2"
+0x00000,load_setup,reads SETUP.SDW (2 words: DS:0x9CCA DS:0xA096)
+0x00064,load_maze_sdw,"(char *num) reads template MAZES\MAZE<num>.SDW (big-endian words) into maze_cells"
+0x0012C,save_maze_wk,"(char *num) writes MAZES\MAZE<num>.WK: cells + 22 state words (putw)"
+0x02DC8,new_game,resets game state after MAZE0.SDW is loaded; calls gen_floor 0x03278
+0x01ED6,randomize,seed = bios_ticks() & 0x7FFF -> DS:0x9ABA; srand(seed)
+0x01EF2,random,"(int n) rand() % n"
+0x16688,srand,MSC: seed DS:0x8424 = n (high word 0)
+0x1669A,rand,"MSC LCG: seed = seed*0x343FD + 0x269EC3; return (seed>>16) & 0x7FFF"
+0x12C1B,bios_ticks,"int 1Ah: returns long tick count (dx:ax)"
+0x1651E,putw,MSC putw(w, fp)
+0x158DA,fputc,MSC fputc(c, fp)
+0x15C7A,fgetc,MSC fgetc(fp)
+0x163E8,strcmp,MSC strcmp(a, b)
+DS:0x8424,rand_seed,MSC rand state (long)
+DS:0x9ABA,game_seed,seed of this game (15 bit)
+DS:0x8570,far_seg_ptrs,"segment values of MSC far data (0x1775 = far data segment, linear 0x17750); Ghidra shows es:[x] as DS:x"
+0x17754,room_item_table,"far data 1775:0004: word[] item codes for rooms, index random(maze_idx + 2)"
+0x02FF8,change_floor,"(int maze) save MAZE<cur>.WK; maze/5+1 = building, maze%5+1 = floor; load .WK or template + gen_floor + save"
+0x03278,gen_floor,"floor generator (doors, rooms, script, special rooms, hazards); verified 1:1 vs MAZE0.SAV"
+0x03876,run_maze_script,"per-maze setup script DS:0x515E (ops -1..8, unknown words skipped)"
+0x0371E,hide_area,"random 10x10 block gets cell bit 0x800 (not type-4 cells), start cell cleared"
+0x03804,slot_random_item,"random room item into a random floor slot (like script op 2, single)"
+DS:0x515E,maze_scripts,"25 records: pos(start) dir ops... -1; pos = y*128 + x*2; found by counting -1 words"
+DS:0xA3E2,maze_idx,"current maze 0..24 = (building-1)*5 + floor-1"
+DS:0x9A9C,building,1..5
+DS:0x8E16,floor_no,1..5
+DS:0x9DA4,player_x,"Viper cell x (script start = turbolift; WK word 19)"
+DS:0xA08C,player_y,"Viper cell y (WK word 20)"
+DS:0xA2AC,heading,"1 N, 2 E, 3 S, 4 W: current heading (draw_heading 0x083FA); script start dir; WK word 21"
+DS:0xA2BC,plot_ref_x,"position stored when the plotter is switched on"
+DS:0xA2BE,plot_ref_y,
+DS:0xA450,guard_slot,slot of the last loaded robot type (0..6)
+DS:0xA3B8,guard_types,"int[7] robot type per slot, -1 = free (WK words 9-15); cell bits 12-14 = slot+1"
+DS:0xA09C,robots_left,WK word 16
+DS:0xA452,robots_start,WK word 17
+DS:0xA2A2,robot_bonus_given,"WK word 18: set when leaving with robots_left < robots_start/4+1 (then robot_bonus++)"
+DS:0xA3B4,robot_bonus,"+1 per floor cleared to <25% robots, capped at maze_idx+1 (meaning TBD)"
+DS:0xA2AE,storage_slots,"int[6] items of the floor's storage room (type 9), rects 1775:0F56; WK words 0-5; script ops 2/7"
+0x17F04,item_table,"far 1775:07B4: 87 records x 10 bytes: name (DS ptr), x0 y0 x1 y1 icon in OBJS.SDW"
+0x186AE,floor_slot_names,"far 1775:0F5E: name ptr of each floor slot, stride 10"
+0x0101E,print_at,"(x, y, text, fg, bg): clear (x,y-4)-(x+6n-1,y+1) with bg, glyphs 6 px apart, y = baseline"
+0x01086,print_glyphs,"(text, x, y, step, maxlen)"
+0x0195A,message,"(text, colour): pad/cut to 30 chars, message_draw at (68,7)"
+0x019F4,message_draw,"(text, x, y, colour): 5 passes, text rises from the baseline (rows 4-k..4)"
+0x01D9E,fill_rect,"(x0, y0, x1, y1, colour) inclusive"
+0x083FA,draw_heading,"heading box grey 7, NORTH/SOUTH at x0+1, EAST/WEST at x0+4, baseline y0+5, black"
+0x0ADB8,draw_building_no,"print_at(0x2F, 7, n, 0, 7)"
+0x0ADF0,draw_floor_no,"print_at(0x130, 7, n, 0, 7)"
+0x0AE28,msg_arrival,"message('SUB-FLOOR n OF BUILDING m', 7)"
+0x13141,gfx_moveto,"(x, y)"
+0x1256F,gfx_bitmap_rows,"(ptr, width_bytes, rows): rows drawn upwards from the current y"
+DS:0x4EC0,font,"58 glyphs '!'..'Z', 5 bytes, bottom row first, MSB left, 5x5"
+DS:0x4FE2,cursor_shapes,"8x8 pointer shapes, bottom row first (1 = arrow, 2 = crosshair)"
+0x17CC2,hotspots,"far 1775:0572: 52 records x0 y0 x1 y1 name (tools/dump_hotspots.py)"
+DS:0x9D78,energy_px,energy gauge length 0..131 px (colour 0xB)
+DS:0xA3A0,damage_px,damage gauge length 0..131 px (colour 0xD)
+DS:0xA6BC,hdd_sectors,"int[5] hard disk gauge bars, 3 px per unit, colours 6 B 7 D F"
+0x07E40,click_dispatch,"left click: hotspot under the pointer -> jump table (54 cases), REVERSE.md › Panels"
+0x0720C,object_click,"select/move/swap/use objects: holding boxes 17..26, floor object 53, storage slots 1..6"
+0x0CD78,use_item,"double click: item code 6..0x51 -> handler (jump table 76)"
+0x0C6F8,consume_item,"remove item from a slot with a 3-frame animation"
+0x0B7B0,add_energy,"(n) energy px += n (max 131), 1 px per tick with rising sound"
+0x0B956,repair_damage,"(n) damage px -= n"
+0x07B24,install_weapon,"(slot, level): old weapon item goes into the slot, icon on the weapon button"
+0x07C40,install_shield,"(slot, level)"
+0x0C196,install_chip,"(slot, code): chip state 1, circuit board shown, item consumed"
+0x0C298,damaged_chip_sprite,"chip code -> damaged sprite 13..19 (jump table)"
+0x05B8A,draw_chip,"(chip, x, ybottom): putimage of chip sprite DS:0x2FB8 + i*0x18A"
+0x05BDE,draw_panel_sprite,"(x, y, n): OBJS rect 1775:0E34+8n at top-left (x, y-2); 0-3 pressed arrows, 4-7 arrows, 8/9 light off/on"
+0x05AD8,draw_item_icon,"(x, y, code): icon rect 1775:07AC+10c at top-left (x, y)"
+0x07192,draw_floor_object,"object of the Viper's cell in the right monitor (hotspot 53)"
+0x08D42,btn_weapon,"needs chip 11; WEAPON SYSTEM ARMED/DISARMED; light (251,130)"
+0x0924E,btn_shield,"needs chip 8 and energy >= 14 to switch on; SHIELD UP/DOWN; light (304,130)"
+0x08986,btn_plotter,"needs chip 9; left monitor mode 1; light (6,130)"
+0x08AA0,btn_scanner,"needs chip 12 + plotter mode; plots radius 5, energy -2, AREA SCANNED; light (59,130)"
+0x08B48,btn_disk_menu,"left monitor mode 2; light (6,178)"
+0x08C4C,btn_circuit,"left monitor mode 3 (0x0C0AC draws chips); light (304,178)"
+0x0831E,btn_pause,"PAUSE box magenta + message, waits; then green"
+0x09470,left_monitor_click,"by mode: 1 0x097A0, 2 disk menu 0x09696 (LOAD 0x092C8, SAVE 0x09342, QUIT 0x093EE, RECORDER 0x09452), 3 0x097C4, 4 0x09842"
+0x094C4,right_monitor_click,"weapon armed: fire (0x08DE8); object rect: object_click(53); else room activation"
+0x0A0F4,ask_yes_no,"YES in the heading box (grey), NO in the coordinates box (brown)"
+0x0B320,find_in_boxes,"(code) -> hotspot index of the holding box holding it, or 0"
+DS:0x9D7C,holding_boxes,int[10] item codes
+DS:0x9AA0,chip_state,"int[13]: 0 empty, 1 working, 2 damaged (new game: 5,6,10 damaged; 8,9,11,12 working)"
+DS:0xA3DA,weapon_level,"1..6, table 1775:0086 (6 bytes: item, power, ?)"
+DS:0x8E14,shield_level,"1..6, table 1775:00A8 (8 bytes: item, ...)"
+DS:0x9D6C,shield_on,
+DS:0xA44E,weapon_armed,
+DS:0x9D72,lmon_mode_ptr,"pointer into the left monitor mode stack (0 off, 1 plotter, 2 disk menu, 3 circuit, 4 ?)"
+DS:0x2FB8,chip_sprites,"20 putimage sprites (13 chips + 7 damaged), counts DS:0x2F68, widths DS:0x2F90"
+0x08532,step,"move one cell: wall bump, corridor (robot -> 0x0868C), door: card check 0x0B35A then two cells (into the room)"
+0x08818,next_cell,"(heading) a086/a08e += direction"
+0x09F2C,step_energy,"every 11 steps: energy -= 1 + shield_on + DS:0x8DC6 + weapon_armed, damage -= 1"
+0x0B35A,has_card,"(colour 1..5): a card code >= colour (and <= 5) in a holding box"
+0x04E58,facing_back_wall,"the cell behind the Viper is a door: rooms work only then"
+0x0F03C,room_activate,"(x, y, type): jump table by room type 4..15"
+0x0F0C6,room_shuttle,"USE SHUTTLE? floor 1 -> maze-1, floor 5 -> maze+1, else SHUTTLE OUT OF ORDER"
+0x0F1CE,room_turbolift,"USE TURBOLIFT? -> floor panel 0x056E0, choose 0x0CC0A, ASCENDING/DESCENDING, change_floor"
+0x0F312,room_power,"needs ENERGY SIPHON 0x33; USE ENERGY SIPHON? -> energy max"
+0x0F42A,room_repair,"needs REPAIR ROOM ACTIVATOR 0x2D; USE REPAIR ROOM? -> damage 0"
+0x0F4F6,room_terminal,"text by DS:0xA662 (hard disk state)"
+0x0F692,room_storage,"locked: keypad 0x055B6 + combination 0x0F7BA (flag DS:0xA2F6+7*maze); open: 6 cubicles 1775:0F56"
+0x0F992,room_computer,
+0x0F9FC,room_security,"needs SECURITY ROOM ACTIVATOR 0x34 (consumed); kills all robots (0x0C8E2)"
+0x0FA5E,room_communication,"needs chip 5; right monitor green, scrolls MSGS\MSG<n> (DS:0x8DC8 line pointers)"
+0x0FB22,room_vacant,VACANT ROOM
+0x00D6C,load_floor_msgs,"MSGS\MSG<n>: up to 25 lines [u16 len][chars] -> DS:0x9DA6 (21 bytes each), pointers DS:0x8DC8"
+0x056E0,draw_lift_panel,"ROOMS.SDW (72,118)-(95,177) at (240,49) on cyan 3, frame (184,41)-(313,116)"
+0x0CC0A,choose_floor,"keys 1-5 or click on 1775:0180 + 8i (5 buttons), frame colour 7"
+0x17EF0,lift_buttons,"far 1775:0180: 5 rects (245,52+11i)-(253,60+11i)"
+0x18606,room_table,"far 1775:0EB6: per type rect in ROOMS.SDW + name (type 4 shuttle .. 15 vacant)"
+0x0F7BA,enter_combination,"keypad digits (0x0CA72) + Enter, compare with DS:0xA2F0 + 7*maze; FORCE FIELD DEACTIVATED. / COMBINATION INCORRECT."
+0x055B6,draw_keypad,"ROOMS (0,118)-(71,188) at top-left (208,44) on cyan 3"
+0x0CA72,keypad_key,"keys or click on 1775:0128 + 8i: 0..9, Enter"
+0x0E576,use_combination,"note n: combination b f r r r -> DS:0xA2F0 + 7n, NOTE SHOWS: ..., recorder note"
+0x09C58,recorder_add,"insert a note at the current position (max 50)"
+0x09CE0,recorder_note,"line 1: room name (0) / NOTE SHOWS (1) / item name (2); line 2: BLD:b FLR:f xx/yy"
+0x09950,recorder_draw,"5 notes around the current (current colour 0xD, others 0xE), separators colour 7"
+0x0580C,recorder_picture,"left monitor frame lines + button strip ROOMS (96,118)-(110,191) at (120,42)"
+0x09842,recorder_click,"buttons 1775:0E84: +5 +1 delete -1 -5"
+0x09B60,recorder_delete,
+0x09E78,coords_text,"xx/yy with leading zeros"
+DS:0xA2F0,combinations,"7 bytes per storage room (5 digits + NUL + open flag at +6)"
+DS:0x9CC6,combination_count,
+DS:0x8E18,recorder_notes,"50 x 64 bytes (two 32-byte lines)"
+DS:0xA3AC,note_count,
+DS:0x9CCE,note_current,
+0x18272,small_icons,"far 1775:0B1C: small 10x8 item icons in OBJS (8 bytes per item)"
+0x105CA,intro,"ACCO (0x10D8E), wipe, TITLE, PANDW + SYSTEM FAILURE, PANUP + text DS:0x1E10, copy protection 0x10A00, PANUP + DS:0x1E64"
+0x10736,end_sequence,"(state) PANDW + MESSAGE FOR SLS DEFIANCE, PANUP + DS:0x1F1A/0x1F3A/0x1F5A; 3: THE END anims; 1/2: new game?"
+0x10D8E,intro_logo_title,
+0x10EE0,load_seq_pictures,"PANDW, PANUP, THE_END1, THE_END2 into pages"
+0x01374,type_text,"(table, x, y, colour, bg): bottom line typed, history moves up 7 px (max 15), table ends with END"
+0x0179E,type_line,
+0x016B6,print_cols,"(x, y, text, fg, bg, cols): clear cols*6 px, print"
+0x1145C,seq_wait,"(n) n*200 polls, Space/mouse skip, Esc toggles music"
+0x1107E,show_panup,
+0x110D2,show_pandw,
+0x10A00,copy_protection,"random(19) challenge (slide ruler); cracked out in VIPER.EXE, skipped by the port"
+0x11126,end_ship_anim,"THE_END1 frames 5..0 (rects 1775:04F2, dest 1775:052A) + engine flare"
+0x112CC,end_theend_anim,"THE_END2 frames 0..5"
+0x1085A,ask_new_game,"DO YOU WANT TO START A NEW GAME? YES/NO rects 1775:0562"
+0x0BC9C,set_end_state,"Viper lost: DS:0x9AC4 = 1 (Gar alive) or 2 (Gar dead)"
+0x02516,game_over,"VIPER-5 LINK TERMINATED (state < 3) or PLEASE STANDBY, then end_sequence(state)"
+0x11398,music_start,VIPER.MUS
+0x026D8,timer_isr,"18.2 Hz: weapon cooling period (weapon word 2), shield recharge (shield word 1), attack every 21 ticks when engaged, pursuit every 46 ticks"
+0x0A86C,main_input_loop,"runs the timer jobs: pursuit 0x0AEFC, attack 0x04D26, cooling 0x0BAE6, shield recharge 0x0BC30"
+0x0AEFC,robots_pursue,"robots within 5 cells step 1 cell toward the Viper (x first, then y), free corridor cells only"
+0x04A4E,check_engage,"neighbour robot (facing first) -> engaged (DS:0xA3DC), type DS:0xA098, hp DS:0xA44A, blocked dir DS:0xA456"
+0x04DFA,engage,"type from guard_types, attack strength table byte 0 -> DS:0x9DA0, hp byte 4 -> DS:0xA44A, power weapon word 1 -> DS:0x9DA2"
+0x04D26,robot_attack_tick,
+0x0B57E,robot_attack,"shield -= (random(attack+1)+1) / shield word 3; overflow -> hull damage 0x0BA32"
+0x06222,robot_front_anim,"front robot: x pattern by byte 3 (fixed 232 / jitter 216+8r / sway 216..248), frames by byte 1, shots 0x0BF86"
+0x060A4,draw_robot_frame,"frame rects 1775:0FFA: tiny 8x10, small 16x21, near 32x34 at sheet x 24/56/88; drawn bottom-left (DS:0x9CD6, 100)"
+0x08DE8,fire,"temp > 25: WEAPON MALFUNCTION; robot in front: body rect (byte 20+4k) = power, hot spot (byte 8+4k) = + power^byte7; energy -1"
+0x09134,hit_body,"rect + (DS:0x9CD6, 0x43)"
+0x091B4,hit_hotspot,
+0x0921A,pow,"(base, exp)"
+0x0B670,robot_destroyed,"Gar (type 8) -> DS:0xA662+1; robots_left--"
+0x0868C,push_robot,"Viper steps onto a robot cell: robot moves to the nearest free corridor cell"
+0x0BA32,hull_damage,"(n) >118 DAMAGE IS DANGEROUSLY HIGH, 131 DAMAGE AT MAXIMUM -> end"
+0x0BBD2,shield_down,
+0x0BC30,shield_recharge,"+1 up to 31, gauge x 166..170 colour 7"
+0x0BB48,weapon_heat,"+n up to 31, gauge x 149..153: <=14 colour 7, <=25 0xD, else 0xE"
+0x0BAE6,weapon_cool,
+0x0B6FA,energy_use,"(n) <14 ENERGY LEVEL DANGEROUSLY LOW + shield off, 0 ENERGY LEVEL AT ZERO -> end"
+0x0B5E8,shot_anim,"OBJS shot sprites (1775:15AA) at the gun (309,115), 2/3 and 1/3 of the way; heat +4"
+0x05EAC,hit_blast,"BLAST.SDW slice (1775:154A + 8n, n 1 body / 2 hot spot) at the robot, centred on the hit y"
+0x0B39C,sensor_level,"robots within 1 -> 0xD, within 3 -> 7, else 0xB"
+0x0B412,draw_sensor,"12 bracket lines + centre rect (0x9B,0x49)-(0xA4,0x4E)"
+0x18874,robot_table,"far 1775:112A: 32 bytes per type: 0 attack, 1 attack pattern, 3 move pattern, 4 hp, 7 hot spot exponent, 8.. 3 hot spot rects, 20.. 3 body rects"
+DS:0x9A9A,weapon_temp,
+DS:0xA458,shield_strength,
+DS:0xA3DC,engaged,
+DS:0xA098,enemy_type,
+DS:0xA44A,enemy_hp,
+DS:0xA2A4,freeze_count,
+0x0D05E,trap,"cell content 0x3B..0x40: gyroscope 0x0EBE8, teleport 0x0EC7C, proximity mine 0x0ED44, de-plotter 0x0ED98, proton mine 0x0EE96, disruptor 0x0EFBC; protecting chips 0,1,2,3,4,7"
+0x0D9AE,use_neutron_detonator,"robots within 3 cells (not with Gar engaged): n INTRUDERS ELIMINATED"
+0x0DAE6,use_rf_freezer,"not in building 5: DS:0xA2A4 = 1 (robots frozen for 5 pursuit periods)"
+0x0DB0A,use_lower_hemisphere,"+ upper hemisphere in a box -> KRELLIAN POWER SPHERE"
+0x0DC1E,use_krellian_sphere,"USE KRELLIAN SPHERE? -> 0x0C8E2(slot, 1): all robots except Gar"
+0x0DC68,use_bola_bomb,"robot in front -100 hp"
+0x0DDF2,use_photon_emitter_off,"in a box only (PICK UP BEFORE USING): becomes ON (DS:0x8DC6 = 1, +1 energy per step block)"
+0x0DF5E,use_energy_storage_empty,"energy >= 66: -65 -> FULL"
+0x0E9EC,use_energy_storage_full,"energy < 65: +62 -> EMPTY"
+0x0E01A,use_map,"plotter shown: whole floor plotted"
+0x0C5DA,open_box,"storage box: table 1775:0036[random(maze+2)]; locked box + key: 1775:006E[random(building*3)]"
+0x0E0CC,use_circuit_fuel,"needs CIRCUIT ETCHER: 1/4 0x45+random(building+1), else 0x4B+random(6)"
+0x0E22A,use_repair_kit,"needs WHITE ENERGY CRYSTAL (-> blue): all chips repaired, damage 0, energy full"
+0x0E3BC,use_starburst,"robots along the 4 corridor lines (Gar excepted)"
+0x0E78C,use_circuit_repair_module,"all damaged chips repaired"
+0x0C3A4,use_hand_grenade,"robot (not Gar) or trap in front destroyed"
+0x0E7FC,use_toxic_waste,"hull damage = slot number, energy + 4*slot + 2 (sic)"
+0x0E840,use_beacon,"USE BEACON? beacon item 0x41 on the cell, item -> activator 0x32, DS:0xA2C2/0xA2E4/0xA092 = x/y/heading"
+0x0E9B4,use_beacon_activator,"teleport to the beacon or NO ACTIVE BEACON ON THIS FLOOR"
+0x0C8E2,kill_all_robots,"(slot, kind): all robots except Gar; 0 DEACTIVATED (security room) / 1 ELIMINATED (sphere)"
+0x0C210,damage_chip,"(code) chip state 2"
+DS:0xA2C2,beacon_x,WK word 6
+DS:0xA2E4,beacon_y,WK word 7
+DS:0xA092,beacon_dir,WK word 8
+DS:0x8DC6,photon_emitter_on,
+0x08236,show_coords,"'XX/YY' (column DS:0x9DA4 / row DS:0xA08C, two digits) in the brown box 1775:0752, after every view redraw"
+0x06148,draw_front_robot,"(type, frame): only if the Viper's cell is lit or the photon emitter is on; polls input during the animation"
+0x0BF86,snd_laser,"f_144F9(DS:0x6F70, 6): robot laser sound"
+0x01DE0,delay_ticks,"(n) wait n timer ticks (f_15121)"
+DS:0xA450,front_robot_type,"robot type visible in the cell ahead (0 = none): attack animates (0x06222), else sound + attack"
+DS:0x6B40,sway_dir,"+8/-8 for movement pattern 4"
+0x0AA1C,plot_area,"(x, y, r, mode): mode 1/3 plot the square of radius r (lit cells or photon emitter) = bit 15 and draw; 2 = robot within r?"
+0x0ABDC,plot_cell,"plotter symbol of a plotted cell at (x*3+14, y*3+49): wall style 1 col 10, door dash in card colour (0x0AD64), floor/rooms black block, objects + brown, traps + magenta"
+0x01C16,plot_symbol,"(cx, cy, style 1..7, colour): 3x3 symbols from lines"
+0x0AD64,door_colour,"0x79 -> 6, 0x7A -> 0xB, 0x7B -> 7, 0x7C -> 0xD, 0x7D -> 0xF"
+0x0A9EA,plot_after_step,"plotter shown: plot radius 1 around the Viper"
+0x05EE6,robot_explodes,"blast sound + BLAST slices 0..3 one tick each at (DS:0x9CD6, 0x47)"
+0x0868C,push_robot,"Viper steps onto a robot cell: robot to the first free corridor cell at distance k in order x+k, y+k, x-k, y-k (writes every free one of the same k = duplication bug)"
+0x12B23,dissolve_ega,"page copy in random 8-pixel groups: 15-bit LFSR from 0x3CBF (t = x ^ x>>7; x = ((t&0xFF)<<8 ^ t) & 0x7FFF), 32767 steps, delay f_146C7(param) per byte"
+0x10E08,acco_streak,"18 x: fill 16x4 at (16i, 62) black, next one magenta: the light runs through the logo's slit"
+0x14586,spk_list_isr,"INT 61h at 72.8 Hz: PC speaker tone list [Hz, ticks] (Hz < 18 ends), repeat count DS:0x814A (-1 forever)"
+0x144F9,spk_play_list,"(list, repeat): ignored while a list plays (DS:0x815A) or sound off (DS:0x818B == 4)"
+0x1422C,spk_tone,"(Hz, BIOS ticks): blocking tone; 0 ticks = keeps sounding until 0x13514"
+0x171EE,music_tick,"72.8 Hz sequencer: running status, 9n note vel delta, 8n delta, Cn prog delta, An id count delta (loops), Dn id delta, FC end; delta >= 0x80 = 14 bit"
+0x16FDE,music_device,"bit 8 MT-32 (16 ch), 4 AdLib (SOUND.COM INT 65h, 11 voices, ADLIB.DAT), 2 CMS (CMS.DRV, 6), 1 Tandy (3), else speaker"
+0x17409,adlib_note_on,"INT 65h SI=0x13 (voice, note-60)"
+0x1742D,adlib_note_off,"INT 65h SI=0x14 (voice)"
+0x17448,adlib_timbre,"INT 65h SI=0x15 (voice, ADLIB.DAT timbre map[program] * 0x34)"
+0x1749B,adlib_init,"INT 65h SI=0 init, SI=6 SetMode(1) percussion"
+0x17168,load_timbres,"ADLIB.DAT/MT32.DAT: 0x8A bytes -> DS:0x9CD8 (program map 64, channel data, count 0x9D60, size 0x9D61), then count*size timbres"
+0x117F6,music_timer_on,"INT 8 -> 0x11864 (72.8 Hz: music tick + speaker; chains the BIOS every 4th)"
+0x04D9A,bud_light,"(250,176)-(255,194): colour 0xB, engaged robot hp < 50 % -> 7, < 25 % -> 0xD"
+0x00F20,load_blast,"PICS\BLAST.SDW in the robot-sheet format (like GUARDS): 128x34 = 4 explosion frames 32x34; rects 1775:154A + 8n"
+0x05A38,draw_cell_ahead_object,"(x, y, code): small icon (rects 1775:0B1C + 8*code, 10x8 in OBJS rows 127-152) of the cell ahead at (243, 94) - objects AND traps are visible"
+0x13252,set_palette_regs,"(table) 16 EGA attribute palette registers via port 0x3C0; called with DS:0x4E80 (EGA/VGA) or DS:0x4EA0 (Tandy) by 0x0226E"
+0x05490,lift_door_frame,"(kind 0 shuttle / 1 turbolift, frame 1..3): ROOMS rect 1775:0F92+0x20k+8f drawn bottom-left at the frame-0 rect; USE ...? opens 1,2,3, the answer closes 2,1"

@@ -1,0 +1,17 @@
+# Original game data (copyrighted) never goes into this repository
+orig/
+bin/
+gfx/
+Game/
+port/build*/
+port/android/out/
+port/android/keystore/
+ghidra/proj/
+ghidra/amiga_proj/
+ghidra/out/
+__pycache__/
+*.pyc
+*.wav
+*.adf
+*.SDW
+*.sdw
