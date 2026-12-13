@@ -6,6 +6,7 @@
  *            B weapon, X scanner, Y plotter, Select disk menu, Start pause. Cockpit (LB or D-pad): D-pad /
  *            left stick step through the cockpit elements (blinking frame), right stick free pointer,
  *            A click, X name, RT fires at the pointer in the right monitor, B or LB back to action.
+ *            Left stick click DOS/Amiga style, right stick click classic view (or tap the compass box).
  *   Touch:   the original cockpit is the interface: tap any button or box (the arrows walk while held),
  *            swipe inside the right monitor to turn, tap there to fire (weapon on) or to use a room,
  *            a second finger identifies what the first one touches (= right click).
@@ -117,7 +118,7 @@ static void present(void)
 }
 
 /* ------------------------------------------------------------------ input state */
-enum { PB_A, PB_B, PB_X, PB_Y, PB_LB, PB_RB, PB_START, PB_SELECT, PB_UP, PB_DOWN, PB_LEFT, PB_RIGHT, PB_L3, PB_N };
+enum { PB_A, PB_B, PB_X, PB_Y, PB_LB, PB_RB, PB_START, PB_SELECT, PB_UP, PB_DOWN, PB_LEFT, PB_RIGHT, PB_L3, PB_R3, PB_N };
 static float ax_lx, ax_ly, ax_rx, ax_ry, ax_rt, ax_hx, ax_hy;
 static int in_seq;                       /* intro / end sequence running */
 static int seq_skip, seq_skip_all;
@@ -148,22 +149,35 @@ static void click_hs(Game *g, int i)
 
 static char cfgpath[600];
 static int style_amiga;                 /* DOS/Amiga graphics and sound, remembered in viper3d.cfg */
+static int classic_view;                /* port 1.1: classic view (right stick click, heading box), remembered */
+static void cfg_save(void)
+{
+    FILE *f = fopen(cfgpath, "w");
+    if (f) { fprintf(f, "style=%d\nclassic=%d\n", style_amiga, classic_view); fclose(f); }
+}
 static void style_apply(Game *g, int toggle)
 {
     if (toggle) {
         if (!g->have_amiga) { ui_message(g, "NO AMIGA DISK IMAGE IN THE DATA FOLDER", 0xD); return; }
         style_amiga = !style_amiga;
-        FILE *f = fopen(cfgpath, "w");
-        if (f) { fprintf(f, "style=%d\n", style_amiga); fclose(f); }
+        cfg_save();
         ui_message(g, style_amiga ? "AMIGA GRAPHICS AND SOUND" : "DOS GRAPHICS AND SOUND", 7);
     }
     amiga_style(g, style_amiga);
+    game_set_classic(g, classic_view);
 }
 
 static void pad_button(Game *g, int b, int down)
 {
     Ui *u = &g->ui;
     if (b == PB_L3) { if (down && !in_seq) style_apply(g, 1); return; }   /* left stick click: DOS/Amiga */
+    if (b == PB_R3) {                                                      /* right stick click: classic view */
+        if (down && !in_seq) {
+            game_set_classic(g, !g->classic); g->classic_changed = 1;
+            ui_message(g, g->classic ? "CLASSIC VIEW: STEPS AND ORIGINAL PICTURES" : "3D VIEW", 7);
+        }
+        return;
+    }
     if (in_seq) {
         if (!down) return;
         if (b == PB_A) { seq_answer(1); seq_skip = 1; }
@@ -227,6 +241,7 @@ static int keymap(int32_t kc)
     case AKEYCODE_DPAD_LEFT: return PB_LEFT;
     case AKEYCODE_DPAD_RIGHT: return PB_RIGHT;
     case AKEYCODE_BUTTON_THUMBL: return PB_L3;
+    case AKEYCODE_BUTTON_THUMBR: return PB_R3;
     }
     return -1;
 }
@@ -567,7 +582,12 @@ void android_main(struct android_app *app)
     snprintf(datadir, sizeof datadir, "%s/data", ext);
     snprintf(savepath, sizeof savepath, "%s/viper3d.sav", app->activity->internalDataPath);
     snprintf(cfgpath, sizeof cfgpath, "%s/viper3d.cfg", app->activity->internalDataPath);
-    { FILE *f = fopen(cfgpath, "r"); if (f) { if (fscanf(f, "style=%d", &style_amiga) != 1) style_amiga = 0; fclose(f); } }
+    { FILE *f = fopen(cfgpath, "r"); if (f) { char line[64]; int v;
+        while (fgets(line, sizeof line, f)) {
+            if (sscanf(line, "style=%d", &v) == 1) style_amiga = v != 0;
+            if (sscanf(line, "classic=%d", &v) == 1) classic_view = v != 0;
+        }
+        fclose(f); } }
     LOG("data %s, save %s", datadir, savepath);
     int ok = import_data_ok(datadir) && start_game(app);
     setup_mode = !ok;
@@ -595,6 +615,7 @@ void android_main(struct android_app *app)
             else ok = 1;
             continue;
         }
+        if (game.classic_changed) { game.classic_changed = 0; classic_view = game.classic; cfg_save(); }
         if (in_seq) seq_frame(app, dt);
         else game_frame(dt);
         if (game.quit) { ANativeActivity_finish(app->activity); game.quit = 0; }

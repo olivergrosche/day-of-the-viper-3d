@@ -233,6 +233,16 @@ typedef struct {
     Effect fx[MAX_FX];
     Image wall_tex, wall_tex_v, room_tex[12], objs, blast, rooms_sheet;
     GuardGfx guards[33];
+    /* port 1.1, classic view: steps of one cell and quarter turns like the original, the right monitor
+     * composed from the original corridor pictures (0x03F1E) instead of the 3D view */
+    int classic, classic_changed;
+    int hall_page;              /* DS:0x9CD4: HALL1 / HALL2 alternate with every step */
+    float cl_rep, cl_mouse;     /* classic: key repeat timer, mouse turn accumulator */
+    int cl_act;                 /* the action held (1 fwd, 2 back, 3 left, 4 right) */
+    Image hall_dos[2];          /* HALL1 / HALL2 sheets */
+    Image hall_ami;             /* Amiga Hall.gfx: two pages side by side (classic view, VX2 0x17B48) */
+    int16_t ami_piece[18][5];   /* its piece table (VX2 0x21C94): source offset, first/last word mask, size, words */
+    int ami_classic;            /* the table was found */
     float time;
     Ui ui;
     /* screen rectangles of the robots drawn this frame (for aiming at the picture) */
@@ -324,6 +334,7 @@ void snd_amiga_music(int index, int marker, int period, int vol);   /* from sequ
 int  snd_amiga_music_flag(void);                   /* the marker entry was reached */
 uint8_t *amiga_file(const char *path, long *len);  /* a file of the Amiga floppy image (malloc) */
 int  amiga_picture(const char *path, Image *img, uint16_t *pal);   /* raw indices 0..31 */
+void game_set_classic(Game *g, int on);           /* game.c: classic view on/off (snaps to the cell) */
 int  import_data_ok(const char *dir);              /* import.c: the DOS game is in dir */
 int  import_is_viper_adf(const char *path);
 int  import_from(const char *root, const char *dst, int depth, char *log, size_t loglen);   /* bits 1 DOS, 2 Amiga */

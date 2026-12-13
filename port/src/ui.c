@@ -1162,6 +1162,11 @@ void ui_click(Game *g, int x, int y, int button)
         break;
     case H_DISK: set_lmode(g, 2); game_asound(g, 0x13); break;           /* Amiga 0x21BC2 */
     case H_CIRCUIT: set_lmode(g, 3); game_asound(g, 0x13); break;
+    case H_HEADING:                                         /* port 1.1: classic view on/off */
+        game_set_classic(g, !g->classic);
+        g->classic_changed = 1;
+        ui_message(g, g->classic ? "CLASSIC VIEW: STEPS AND ORIGINAL PICTURES" : "3D VIEW", 7);
+        break;
     case H_PAUSE:
         u->paused = !u->paused;
         if (u->paused) msg_ds(g, 0x6C0E, 7);              /* PRESS MOUSE BUTTON TO CONTINUE */

@@ -318,11 +318,20 @@ int amiga_load(Game *g)
             }
         }
     }
-    free(hall.px);
+    g->hall_ami = hall;                                /* kept for the classic view */
     /* sounds: VSounds + the effect tables in VX2's data hunk, found by the sample offset table (26 words
      * from 0 rising to the length of VSounds); effects at +0x34, robot attacks at -0x138, rooms at -0x1F02 */
     long vlen, xlen;
     uint8_t *vs = adf_read("sound/VSounds", &vlen), *vx = adf_read("VX2", &xlen);
+    if (vx) {                                          /* classic view: the corridor piece table (VX2 0x21C94), */
+        static const uint8_t sel[17] = { 10, 20, 0, 40, 50, 30, 70, 60, 90, 100, 80, 120, 130, 110, 150, 160, 140 };
+        for (long o = 180; o + 17 <= xlen && !g->ami_classic; o++)       /* found by its selection table */
+            if (!memcmp(vx + o, sel, 17)) {
+                for (int k = 0; k < 18; k++)
+                    for (int w = 0; w < 5; w++) g->ami_piece[k][w] = (int16_t)be16(vx + o - 180 + k * 10 + w * 2);
+                g->ami_classic = 1;
+            }
+    }
     if (vs && vx && vlen < 65536) {
         for (long p = 0x1F02; p + 0x34 + 520 <= xlen; p += 2) {
             if (be16(vx + p) || be16(vx + p + 50) != vlen) continue;

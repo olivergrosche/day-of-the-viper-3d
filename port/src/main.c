@@ -8,8 +8,9 @@
  *             right stick free pointer, A click, X name, RT fires at the pointer, B or LB back to action.
  *   PC      : WASD move/strafe, Q/E or arrows turn, right button drag = look, right click = identify,
  *             left click = button / fire at the crosshair (weapon on: F), Ctrl fire at the centre,
- *             M plotter, P pause, F11 or Alt+Enter fullscreen, Tab or F9 DOS/Amiga graphics and sound
- *             (both remembered), Esc quit; PgUp/PgDn floor only with VIPER_DEV set (development aid)
+ *             M plotter, P pause, F11 or Alt+Enter fullscreen, Tab or F9 DOS/Amiga graphics and sound,
+ *             V (pad: right stick click, or the compass box) classic view (all remembered), Esc quit;
+ *             PgUp/PgDn floor only with VIPER_DEV set (development aid)
  *
  * Data: the "Game" folder next to the exe; on the first start the player's game folder, a ZIP of it and the
  *       Amiga floppy image (.adf) are imported from the exe's folder (import.c).
@@ -158,6 +159,72 @@ static void walk(Game *g, float move, int frames)
 }
 
 /* --plottest OUT: nothing is plotted with the plotter off, the 3x3 square around the Viper with it on */
+/* port 1.1, classic view: steps of exactly one cell, quarter turns, walls bump, robots block, hall page flips */
+static int classic_test(Game *g, const char *out)
+{
+    int fails = 0;
+#define CHECK(cond, ...) do { int ok_ = (cond); printf("%s ", ok_ ? "ok  " : "FAIL"); printf(__VA_ARGS__); \
+                              printf("\n"); fails += !ok_; } while (0)
+    game_load_floor(g, 0);
+    for (int i = 0; i < MAX_ROBOTS; i++) g->robots[i].alive = 0;
+    g->pl.x += 0.3f; g->pl.a += 0.4f;
+    game_set_classic(g, 1);
+    float fx = g->pl.x - (int)g->pl.x, fa = g->pl.a / 1.5707963f;
+    CHECK(fx > 0.49f && fx < 0.51f && fabsf(fa - roundf(fa)) < 1e-3f, "snapped to the cell centre and a quarter heading");
+    /* find a heading with a free cell ahead */
+    static const int dx[5] = { 0, 0, 1, 0, -1 }, dy[5] = { 0, -1, 0, 1, 0 };
+    Input none = {0}, turn = {0}, fwd = {0};
+    turn.turn_rate = 1; fwd.move = 1;
+    int h0 = ui_heading(g);
+    game_update(g, &turn, 1.0f / 60); game_update(g, &none, 1.0f / 60);
+    CHECK(ui_heading(g) == h0 % 4 + 1, "one press turns a quarter right (%d -> %d)", h0, ui_heading(g));
+    int tries = 0;
+    while (tries++ < 4) {
+        int h = ui_heading(g), nx = (int)g->pl.x + dx[h], ny = (int)g->pl.y + dy[h];
+        if ((g->maze.cell[ny][nx] & 15) == 2) break;
+        game_update(g, &turn, 1.0f / 60); game_update(g, &none, 1.0f / 60);
+    }
+    int cx = (int)g->pl.x, cy = (int)g->pl.y, h = ui_heading(g), page = g->hall_page;
+    game_update(g, &fwd, 1.0f / 60);
+    CHECK((int)g->pl.x == cx + dx[h] && (int)g->pl.y == cy + dy[h], "one press = one cell (%d,%d -> %d,%d)", cx, cy, (int)g->pl.x, (int)g->pl.y);
+    CHECK(g->hall_page != page, "the HALL page flips with the step");
+    for (int i = 0; i < 10; i++) game_update(g, &fwd, 1.0f / 60);
+    CHECK((int)g->pl.x == cx + dx[h] && (int)g->pl.y == cy + dy[h], "held: no second step before the repeat time");
+    game_update(g, &none, 1.0f / 60);
+    /* walk until a wall: the position stays on cell centres */
+    for (int i = 0; i < 40; i++) { game_update(g, &fwd, 1.0f / 60); game_update(g, &none, 1.0f / 60); }
+    float ox = g->pl.x - (int)g->pl.x, oy = g->pl.y - (int)g->pl.y;
+    CHECK(ox > 0.49f && ox < 0.51f && oy > 0.49f && oy < 0.51f, "still on a cell centre after walking into a wall");
+    int nx = (int)g->pl.x + dx[ui_heading(g)], ny = (int)g->pl.y + dy[ui_heading(g)];
+    CHECK((g->maze.cell[ny][nx] & 15) != 2, "stopped in front of a wall/door (cell type %d)", g->maze.cell[ny][nx] & 15);
+    /* a robot in the cell ahead blocks: turn back, put one there */
+    game_update(g, &turn, 1.0f / 60); game_update(g, &none, 1.0f / 60);
+    game_update(g, &turn, 1.0f / 60); game_update(g, &none, 1.0f / 60);
+    h = ui_heading(g); cx = (int)g->pl.x; cy = (int)g->pl.y;
+    g->robots[0].alive = 1; g->robots[0].cx = cx + dx[h]; g->robots[0].cy = cy + dy[h];
+    g->robots[0].x = g->robots[0].cx + 0.5f; g->robots[0].y = g->robots[0].cy + 0.5f;
+    game_update(g, &fwd, 1.0f / 60);
+    CHECK((int)g->pl.x == cx && (int)g->pl.y == cy, "a robot in the cell ahead blocks the step");
+    render_frame(g, fb);
+    CHECK(g->spr_n == 1 && g->spr[0].frame >= 2, "the robot ahead is drawn as a near frame (aimable)");
+    if (g->spr_n == 1) {                       /* fire at the middle of its picture: the hit lands */
+        g->chip[11] = 1; g->ui.weapon_on = 1; g->pl.energy = 200; g->pl.weapon_temp = 0;
+        float hp0 = g->robots[0].hp = 500;
+        Input shot = {0};
+        shot.fire = 1; shot.aim_set = 1;
+        shot.aim_x = (g->spr[0].x0 + g->spr[0].x1) * 0.5f / (VIEW_W * UI_SCALE) * 2 - 1;
+        shot.aim_y = (g->spr[0].y0 + g->spr[0].y1) * 0.5f / (VIEW_H * UI_SCALE) * 2 - 1;
+        g->pl.fire_cd = 0;
+        game_update(g, &shot, 1.0f / 60);
+        CHECK(g->robots[0].hp < hp0, "a shot at the drawn robot hits it (hp %.0f -> %.0f)", hp0, g->robots[0].hp);
+    }
+    render_frame(g, fb);
+    if (out) save_fb(out);
+    printf("classic test: %d failures\n", fails);
+    return 1;
+#undef CHECK
+}
+
 static int plot_test(Game *g, const char *out)
 {
     int fails = 0;
@@ -551,6 +618,8 @@ static int shot_mode(Game *g, int argc, char **argv)
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--plottest") && i + 1 < argc) return plot_test(g, argv[i + 1]);
     for (int i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "--classictest") && i + 1 < argc) return classic_test(g, argv[i + 1]);
+    for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--paneltest") && i + 2 < argc) return panel_test(g, argv[i + 1], argv[i + 2]);
     const char *out = NULL;
     int floor = 0, have_pos = 0;
@@ -601,6 +670,7 @@ static int shot_mode(Game *g, int argc, char **argv)
         for (int i = 0; i < 10 && *q; i++) { g->inv[i] = (int)strtol(q, (char **)&q, 16); while (*q == ',') q++; }
     }
     if (getenv("VIPER_LMODE")) g->ui.lmode = atoi(getenv("VIPER_LMODE"));
+    if (getenv("VIPER_CLASSIC")) game_set_classic(g, 1);       /* test stills: classic view */
     if (getenv("VIPER_FACE")) {                   /* test stills: stand N cells west of robot K, facing it */
         int k = 0, n = 2, seen = 0;
         sscanf(getenv("VIPER_FACE"), "%d,%d", &k, &n);
@@ -614,6 +684,7 @@ static int shot_mode(Game *g, int argc, char **argv)
             break;
         }
         g->ui.weapon_on = 1;
+        if (g->classic) game_set_classic(g, 1);
     }
     if (getenv("VIPER_PLOTALL")) game_plot(g, 0x13, 10, 0x14);   /* test stills: the whole floor plotted */
     if (getenv("VIPER_VIEW")) {                   /* test stills: a right-monitor panel (1 lift, 2 text, 3 keypad) */
@@ -664,12 +735,13 @@ static void set_fullscreen(int on)
 }
 
 static int g_style;                     /* graphics style: 0 DOS, 1 Amiga (F9), remembered in viper3d.cfg */
+static int g_classic;                   /* port 1.1: classic view (V, right stick click, heading box), remembered */
 static Game *g_game;
 
 static void save_cfg(void)
 {
     FILE *f = g_cfg[0] ? fopen(g_cfg, "w") : NULL;
-    if (f) { fprintf(f, "fullscreen=%d\nstyle=%d\n", g_full, g_style); fclose(f); }
+    if (f) { fprintf(f, "fullscreen=%d\nstyle=%d\nclassic=%d\n", g_full, g_style, g_classic); fclose(f); }
 }
 
 static int g_style_changed, g_seq_kind = -1;
@@ -684,6 +756,14 @@ static void style_toggle(void)            /* Tab, F9 / left stick click: DOS <->
     save_cfg();
 }
 
+static void classic_toggle(void)          /* V / right stick click (the heading box does it in ui.c) */
+{
+    if (!g_game) return;
+    game_set_classic(g_game, !g_game->classic);
+    g_game->classic_changed = 1;
+    ui_message(g_game, g_game->classic ? "CLASSIC VIEW: STEPS AND ORIGINAL PICTURES" : "3D VIEW", 7);
+}
+
 static int fullscreen_key(const SDL_Event *e)
 {
     if (e->type == SDL_KEYDOWN && !e->key.repeat && (e->key.keysym.sym == SDLK_TAB || e->key.keysym.sym == SDLK_F9)) {
@@ -692,6 +772,10 @@ static int fullscreen_key(const SDL_Event *e)
     }
     if (e->type == SDL_CONTROLLERBUTTONDOWN && e->cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSTICK) {
         style_toggle();
+        return 1;
+    }
+    if (e->type == SDL_CONTROLLERBUTTONDOWN && e->cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK && g_seq_kind < 0) {
+        classic_toggle();
         return 1;
     }
     if (e->type != SDL_KEYDOWN || e->key.repeat) return 0;
@@ -768,7 +852,8 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(argv[i], "--shot") || !strcmp(argv[i], "--bench") || !strcmp(argv[i], "--paneltest") ||
                  !strcmp(argv[i], "--roomtest") || !strcmp(argv[i], "--seqshots") || !strcmp(argv[i], "--amigaintro") || !strcmp(argv[i], "--amigaend") ||
-                 !strcmp(argv[i], "--combattest") || !strcmp(argv[i], "--plottest") || !strcmp(argv[i], "--blasttest"))
+                 !strcmp(argv[i], "--combattest") || !strcmp(argv[i], "--plottest") || !strcmp(argv[i], "--blasttest") ||
+                 !strcmp(argv[i], "--classictest"))
             want_shot = 1;
     }
     static Game game;
@@ -882,6 +967,7 @@ int main(int argc, char **argv)
                 int v;
                 if (sscanf(line, "fullscreen=%d", &v) == 1) g_full = v != 0;
                 if (sscanf(line, "style=%d", &v) == 1) g_style = v != 0;
+                if (sscanf(line, "classic=%d", &v) == 1) g_classic = v != 0;
             }
             fclose(f);
         }
@@ -893,6 +979,7 @@ int main(int argc, char **argv)
         }
         g_game = g;
         amiga_style(g, g_style);
+        game_set_classic(g, g_classic);
         if (smoke) g_full = 0;
     }
     SDL_Window *win = SDL_CreateWindow("Day of the Viper 3D", SDL_WINDOWPOS_CENTERED,
@@ -939,9 +1026,11 @@ int main(int argc, char **argv)
             game_init(g, datadir);
             memcpy(g->savepath, keep, sizeof keep);
             amiga_style(g, g_style);
+            game_set_classic(g, g_classic);
             last = SDL_GetPerformanceCounter();
             continue;
         }
+        if (g->classic_changed) { g->classic_changed = 0; g_classic = g->classic; save_cfg(); }
         Input in = {0};
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
@@ -972,6 +1061,7 @@ int main(int argc, char **argv)
                     u->prompt = 3; ui_message(g, exe_str(EXE_DS + 0x6D7C), 7);
                     break;
                 case SDLK_m: in.toggle_map = 1; break;
+                case SDLK_v: classic_toggle(); break;             /* port 1.1: classic view */
                 case SDLK_f:                             /* weapon button */
                     ui_click(g, (u->hs[4].x0 + u->hs[4].x1) / 2, (u->hs[4].y0 + u->hs[4].y1) / 2, 1);
                     break;

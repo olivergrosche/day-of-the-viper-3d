@@ -536,3 +536,31 @@ TEMPERATURE (148,160)-(154,192), SHIELD STRENGTH (165,160)-(171,192), HARD DISK 
 - Public repo = this repo minus CLAUDE.md, docs/*.pdf, port/tools/deploy-deck.sh (`tools/export_public.sh`),
   plus `public/` (README, MIT LICENSE, THIRD-PARTY, assets: icon from the title robot, screenshots).
 - Quiver setupFiles (suggestion for the catalog entry): folder containing PICS, MAZES, GUARDS -> destination Game.
+
+## Classic view (port 1.1, `render.c` › render_classic, `game.c` › classic_move)
+- Movement like the arrows of the original: one cell per press (repeat while held, 0.24 s), quarter turns
+  (0.28 s), sticks up/down walk and left/right turn (no strafing), mouse drag turns per ~0.6 rad. Walls bump,
+  doors need the card, robots block the cell. Position snapped to cell centres, heading to quarters.
+- DOS picture (0x03F1E): monitor cleared, then HALL pieces (1775:0DAC + 8k; bottom-left anchored at the given
+  point, colour 0 clear; page HALL1/HALL2 = DS:0x9CD4, flips per step). t = cell type (1 wall, 2 open, 3 door):
+  ahead open: depth-2 front 15-t at (240,97), depth-1 left 9-t at (216,97), right 12-t at (256,97); ahead door:
+  15 at (216,116); else 16 at (216,97); near sides 3-t at (184,116), 6-t at (280,116). Door colour lines 0x04EDE
+  (colours 0x0AD64: 6, B, 7, D, F). Inside a room with the door behind: room picture (rects 1775:0EB6 + 10t,
+  0x052BC) top-left (217,60). Ahead open: robot 3 ahead (if 2 ahead is open) tiny frame bottom-left (240,87)
+  (0x05F78), robot 2 ahead small (240,92) (0x0600E), else the object in the cell ahead small icon (0x05A38, rects
+  1775:0B1C, top-left = 1775:078E/0790 = 243,87); robot in the cell ahead near frame at (232+sway, 100) (0x060A4).
+  Dark cell without photon emitter: nothing drawn.
+- Amiga picture (VX2 0x19DE8 builds 5 words at 0x101A6, 0x17B48 draws): near left t, ahead (4 wall, 5 door, else
+  depth-1 left t), depth-2 t, depth-1 right t, near right t; inside a room fixed words by the door side
+  (facing the back wall: 1,6,6,6,1 and the room animation; facing the door 1,5,5,5,1; door left 3,4,4,4,2; else
+  2,4,4,4,3). Selection table VX2 0x21D48 (bytes = 10 x piece) into the piece table 0x21C94 (source byte offset
+  into Hall.gfx, first/last word mask, BLTSIZE, words); destinations 0x67E (near left), 0x97A (ahead / depth-1
+  left), 0x97E (depth 2, only < 4), 0x980 (depth-1 right, only < 4), 0x68A (near right), piece 17 always at 0x682;
+  blit 0x17AAA ORs planes 0-2 (minterm 0xDFC) into the monitor cleared by 0x17988; page +0 / +18 bytes (0x21D5A,
+  swapped per redraw). Door colours (VX2 0x21DA0: 9, 13, 3, 7, 15) as OR-ed pixel runs: near left 0x17C74 (rows
+  106-113), near right 0x17CD2, depth-1 left 0x17D30 (rows 87-93), depth-1 right 0x17D86, ahead 0x17DDC (row 97,
+  x 233-264), depth 2 0x17E16 (row 84, x 245-252). Robots: small at (240,72) 24x21 (0x1E2DC), tiny (0x1E3B6), same
+  places as DOS.
+- Toggle: V, right stick click, click on the compass box (H_HEADING); remembered (`classic=` in viper3d.cfg).
+  Test: `--classictest OUT.bmp` (steps, turns, wall, robot blocks, aim at the drawn robot); `VIPER_CLASSIC=1`
+  for stills; `tools/compose_classic.py` composes DOS views from HALL1 directly.

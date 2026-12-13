@@ -13,6 +13,12 @@ original from the same random seed), rooms, items, the 33 robot types with their
 recorder, intro and endings, AdLib music and PC-speaker sounds. Press **Tab** to switch to the graphics, sounds,
 intro and music of the **Amiga version** (needs the Amiga disk image).
 
+**Classic view** (since 1.1): press **V** (gamepad: right stick click, or click the compass box above the
+movement arrows) to play like in 1989 – one cell per step, quarter turns, and the right monitor drawn from the
+original corridor pictures exactly as the original program composes them (DOS and Amiga pictures).
+
+![Classic view, DOS pictures](assets/screenshots/08-dos-classic.png)
+
 ![DOS style](assets/screenshots/01-dos-corridor.png)
 ![Amiga style](assets/screenshots/02-amiga-corridor.png)
 
@@ -42,6 +48,7 @@ and copies them into its own folder once.
 | disk menu, pause | Back, Start | click the disk button, P |
 | cockpit mode (every button and menu) | LB or D-pad, then D-pad / stick to choose, A click, X name, B back; right stick moves the pointer, RT fires at it (hot spots) | left click = press, right click = name |
 | DOS / Amiga style | left stick click | Tab or F9 |
+| 3D / classic view | right stick click | V, or click the compass box |
 | fullscreen | | F11 or Alt+Enter |
 | quit (asks first) | | Esc |
 
@@ -68,8 +75,8 @@ the C code and most of the documentation were written largely by the AI, directe
 
 ## Status
 
-0.9.0: the whole game is implemented and every part was tested on its own, but nobody has played it through to
-the end yet. Bug reports are welcome (issues).
+1.1.0: the whole game is implemented and every part was tested on its own, but nobody has played it through to
+the end yet. Bug reports are welcome (issues). 1.1 adds the classic view.
 
 ## Legal
 

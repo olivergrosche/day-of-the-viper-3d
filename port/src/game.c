@@ -18,6 +18,7 @@ static void hull_damage(Game *g, int n);
 static int cell_type(const Game *g, int x, int y);
 static void sound2(Game *g, int dos, int ami);
 static void spawn_fx(Game *g, float x, float y);
+static void snap_player(Game *g);
 
 static void path(char *out, size_t n, const Game *g, const char *rel)
 {
@@ -97,7 +98,9 @@ int game_init(Game *g, const char *datadir)
         while (k < 256) { g->noise_dos[k] = g->noise_dos[k - 1]; k++; }
         g->noise_lut = g->noise_dos;
     }
-    img_free(&hall);
+    g->hall_dos[0] = hall;                          /* kept for the classic view */
+    path(p, sizeof p, g, "PICS/HALL2.SDW");
+    if (!img_load_sdw(&g->hall_dos[1], p)) g->hall_dos[1] = hall;
     g->wall_dos[0] = g->wall_tex; g->wall_dos[1] = g->wall_tex_v;
 
     path(p, sizeof p, g, "PICS/ROOMS.SDW");
@@ -487,6 +490,7 @@ int game_load(Game *g)
     g->floor = -1;                                    /* do not store the current floor over it */
     game_load_floor(g, floor);
     g->pl = pl;
+    if (g->classic) snap_player(g);
     return 1;
 }
 
@@ -1283,6 +1287,59 @@ static void fire(Game *g, const Input *in)
     }
 }
 
+/* ------------------------------------------------------------------ classic view (port 1.1) */
+static void snap_player(Game *g)
+{
+    Player *pl = &g->pl;
+    pl->x = (int)pl->x + 0.5f; pl->y = (int)pl->y + 0.5f;
+    float q = pl->a / 1.5707963f;
+    pl->a = (float)(int)(q >= 0 ? q + 0.5f : q - 0.5f) * 1.5707963f;
+}
+
+void game_set_classic(Game *g, int on)
+{
+    g->classic = on != 0;
+    g->cl_act = 0; g->cl_rep = 0; g->cl_mouse = 0;
+    if (g->classic) snap_player(g);
+}
+
+/* the original's movement (arrows 0x0813E / 0x08176): one cell forward or back, a quarter turn left or
+ * right; held keys, stick or screen arrows repeat. Sticks: up/down walk, left/right turn (no strafing). */
+static void classic_move(Game *g, const Input *in, float move, float turn_rate, float dt)
+{
+    Player *pl = &g->pl;
+    int act = 0;
+    float side = turn_rate != 0 ? turn_rate : in->strafe;
+    g->cl_mouse += in->turn;                             /* mouse drag: a quarter turn per ~0.6 rad */
+    if (g->cl_mouse > 0.6f) { act = 4; g->cl_mouse = 0; }
+    else if (g->cl_mouse < -0.6f) { act = 3; g->cl_mouse = 0; }
+    else if (move > 0.5f) act = 1;
+    else if (move < -0.5f) act = 2;
+    else if (side < -0.5f) act = 3;
+    else if (side > 0.5f) act = 4;
+    if (!act) { g->cl_act = 0; g->cl_rep = 0; return; }
+    if (act == g->cl_act && in->turn == 0) {             /* held: repeat */
+        g->cl_rep -= dt;
+        if (g->cl_rep > 0) return;
+    }
+    g->cl_act = act;
+    g->cl_rep = act <= 2 ? 0.24f : 0.28f;
+    snap_player(g);
+    if (g->ui.view_mode) g->ui.view_mode = 0;            /* leave a room panel */
+    if (act >= 3) { pl->a += act == 4 ? 1.5707963f : -1.5707963f; return; }
+    static const int dx[5] = { 0, 0, 1, 0, -1 }, dy[5] = { 0, -1, 0, 1, 0 };
+    int h = ui_heading(g), sx = act == 1 ? dx[h] : -dx[h], sy = act == 1 ? dy[h] : -dy[h];
+    if (robot_at(g, (int)pl->x + sx, (int)pl->y + sy) >= 0) {        /* a robot blocks the cell */
+        if (!g->bumping) game_sound(g, SND_BUMP);
+        g->bumping = 1;
+        return;
+    }
+    float ox = pl->x, oy = pl->y;
+    move_player(g, (float)sx, (float)sy);
+    if (pl->x != ox || pl->y != oy) { g->hall_page ^= 1; g->bumping = 0; }
+    else g->bumping = 0;                                 /* every blocked step bumps again */
+}
+
 void game_update(Game *g, const Input *in, float dt)
 {
     Player *pl = &g->pl;
@@ -1327,14 +1384,17 @@ void game_update(Game *g, const Input *in, float dt)
     case 2: turn_rate = 1; break;
     case 3: move = -1; break;
     }
-    pl->a += in->turn + turn_rate * 2.6f * dt;
-    float fx = cosf(pl->a), fy = sinf(pl->a);
-    float speed = 2.6f * dt;
-    float mx = (fx * move - fy * in->strafe) * speed;
-    float my = (fy * move + fx * in->strafe) * speed;
-    if (g->ui.view_mode && (move || in->strafe)) g->ui.view_mode = 0;   /* leave a room panel */
-    move_player(g, mx, my);
-    if (move || in->strafe) pl->bob += dt;
+    if (g->classic) classic_move(g, in, move, turn_rate, dt);
+    else {
+        pl->a += in->turn + turn_rate * 2.6f * dt;
+        float fx = cosf(pl->a), fy = sinf(pl->a);
+        float speed = 2.6f * dt;
+        float mx = (fx * move - fy * in->strafe) * speed;
+        float my = (fy * move + fx * in->strafe) * speed;
+        if (g->ui.view_mode && (move || in->strafe)) g->ui.view_mode = 0;   /* leave a room panel */
+        move_player(g, mx, my);
+        if (move || in->strafe) pl->bob += dt;
+    }
     if (g->denied_t > 0) g->denied_t -= dt;
     if (in->use && game_room_type(g)) game_room_activate(g);
     {                       /* doors slide open (port): toward open while game_door_open says so, else closed */
