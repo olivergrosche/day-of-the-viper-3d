@@ -518,7 +518,9 @@ TEMPERATURE (148,160)-(154,192), SHIELD STRENGTH (165,160)-(171,192), HARD DISK 
 - [x] Amiga style (Tab/F9/left stick): graphics, 52 sampled sounds, rooms, close-ups, intro IX2, endings
       EX2/WX2 with their sample music, explosion, plotter (see Amiga version)
 - [x] Installed on the tablet (13.12.2026, APK + DOS files + viper.adf); first start by the owner pending
-- [ ] Install on the Pixel (wireless debugging was off) and the Steam Deck (Proton test)
+- [x] Installed on the Pixel (1.1.0 + adaptive icon = 1.1.1 content, data pushed into the app folder; runs on PowerVR)
+  and the tablet (1.1.0, fresh-user import test passed)
+- [ ] Install on the Steam Deck (Windows build under Proton, `port/tools/deploy-deck.sh`)
 - [ ] A full playthrough on real hardware (all 25 floors, Gar, the endings in play)
 
 ### Documentation
@@ -536,6 +538,9 @@ TEMPERATURE (148,160)-(154,192), SHIELD STRENGTH (165,160)-(171,192), HARD DISK 
 - Public repo = this repo minus CLAUDE.md, docs/*.pdf, port/tools/deploy-deck.sh (`tools/export_public.sh`),
   plus `public/` (README, MIT LICENSE, THIRD-PARTY, assets: icon from the title robot, screenshots).
 - Quiver setupFiles (suggestion for the catalog entry): folder containing PICS, MAZES, GUARDS -> destination Game.
+- 1.1.1: adaptive Android launcher icon (`port/android/res/mipmap-anydpi-v26`, foreground = title robot in the inner
+  72 of 108 dp on black). A virtual controller overlay (two sticks, FIRE, USE) and side-bar touch zones were tried
+  and rejected by the owner; touch stays: tap the cockpit, swipe/tap in the right monitor (commit e003a0f).
 
 ## Classic view (port 1.1, `render.c` › render_classic, `game.c` › classic_move)
 - Movement like the arrows of the original: one cell per press (repeat while held, 0.24 s), quarter turns
