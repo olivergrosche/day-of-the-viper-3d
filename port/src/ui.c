@@ -1162,6 +1162,7 @@ void ui_click(Game *g, int x, int y, int button)
         break;
     case H_DISK: set_lmode(g, 2); game_asound(g, 0x13); break;           /* Amiga 0x21BC2 */
     case H_CIRCUIT: set_lmode(g, 3); game_asound(g, 0x13); break;
+    case H_BLDG: g->style_req = 1; break;                   /* port: DOS/Amiga style (the only way by touch) */
     case H_HEADING:                                         /* port 1.1: classic view on/off */
         game_set_classic(g, !g->classic);
         g->classic_changed = 1;

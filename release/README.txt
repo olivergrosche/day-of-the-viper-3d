@@ -1,4 +1,4 @@
-Day of the Viper 3D 1.1.1 - unofficial reimplementation of Day of the Viper (Accolade 1989)
+Day of the Viper 3D 1.1.2 - unofficial reimplementation of Day of the Viper (Accolade 1989)
 https://github.com/olivergrosche/day-of-the-viper-3d
 
 YOU NEED YOUR OWN COPY OF THE ORIGINAL DOS GAME. No game files are included.
@@ -17,7 +17,7 @@ Controls (gamepad / keyboard and mouse):
   disk menu, pause .... Back, Start / disk button, P
   cockpit mode ........ LB or D-pad: choose with D-pad or stick, A click, X name, B back,
                         right stick moves the pointer, RT fires at it (robot hot spots)
-  DOS / Amiga style ... left stick click / Tab or F9
+  DOS / Amiga style ... left stick click / Tab or F9, or click the BLDG# box (top left)
   3D / classic view ... right stick click / V, or click the compass box (steps, quarter turns,
                         original corridor pictures)
   fullscreen .......... F11 or Alt+Enter          quit ... Esc (asks first)

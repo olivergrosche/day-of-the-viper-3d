@@ -236,6 +236,7 @@ typedef struct {
     /* port 1.1, classic view: steps of one cell and quarter turns like the original, the right monitor
      * composed from the original corridor pictures (0x03F1E) instead of the 3D view */
     int classic, classic_changed;
+    int style_req;              /* the BLDG# box was clicked: the front end switches DOS/Amiga */
     int hall_page;              /* DS:0x9CD4: HALL1 / HALL2 alternate with every step */
     float cl_rep, cl_mouse;     /* classic: key repeat timer, mouse turn accumulator */
     int cl_act;                 /* the action held (1 fwd, 2 back, 3 left, 4 right) */

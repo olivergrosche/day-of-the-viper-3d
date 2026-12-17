@@ -8,7 +8,7 @@
  *             right stick free pointer, A click, X name, RT fires at the pointer, B or LB back to action.
  *   PC      : WASD move/strafe, Q/E or arrows turn, right button drag = look, right click = identify,
  *             left click = button / fire at the crosshair (weapon on: F), Ctrl fire at the centre,
- *             M plotter, P pause, F11 or Alt+Enter fullscreen, Tab or F9 DOS/Amiga graphics and sound,
+ *             M plotter, P pause, F11 or Alt+Enter fullscreen, Tab, F9 or the BLDG# box DOS/Amiga graphics and sound,
  *             V (pad: right stick click, or the compass box) classic view (all remembered), Esc quit;
  *             PgUp/PgDn floor only with VIPER_DEV set (development aid)
  *
@@ -112,6 +112,14 @@ static int panel_test(Game *g, const char *out, const char *savefile)
     CHECK(g->inv[1] == 0 && g->inv[5] == 0x10, "moved the blue disruptor to box 6");
     click_hs(g, 22, 3);
     CHECK(!strncmp(g->ui.msg, item_name(0x10), strlen(item_name(0x10))), "identify box 6: %s", g->ui.msg);
+    click_hs(g, 11, 1);
+    CHECK(!g->style_req, "FLOOR box: no style switch");
+    click_hs(g, 10, 1);
+    CHECK(g->style_req, "BLDG# box asks for the DOS/Amiga switch");
+    g->style_req = 0; g->ui.prompt = 1;
+    click_hs(g, 10, 1);
+    CHECK(!g->style_req && g->ui.prompt == 1, "no style switch while a question is open");
+    g->ui.prompt = 0;
     click_hs(g, 6, 1);
     CHECK(g->ui.lmode == 1, "plotter button -> plotter (lmode %d)", g->ui.lmode);
     click_hs(g, 4, 1);
@@ -1031,6 +1039,7 @@ int main(int argc, char **argv)
             continue;
         }
         if (g->classic_changed) { g->classic_changed = 0; g_classic = g->classic; save_cfg(); }
+        if (g->style_req) { g->style_req = 0; style_toggle(); }
         Input in = {0};
         SDL_Event e;
         while (SDL_PollEvent(&e)) {

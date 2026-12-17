@@ -6,7 +6,8 @@
  *            B weapon, X scanner, Y plotter, Select disk menu, Start pause. Cockpit (LB or D-pad): D-pad /
  *            left stick step through the cockpit elements (blinking frame), right stick free pointer,
  *            A click, X name, RT fires at the pointer in the right monitor, B or LB back to action.
- *            Left stick click DOS/Amiga style, right stick click classic view (or tap the compass box).
+ *            Left stick click (or tap the BLDG# box) DOS/Amiga style, right stick click (or tap the compass
+ *            box) classic view.
  *   Touch:   the original cockpit is the interface: tap any button or box (the arrows walk while held),
  *            swipe inside the right monitor to turn, tap there to fire (weapon on) or to use a room,
  *            a second finger identifies what the first one touches (= right click).
@@ -616,6 +617,7 @@ void android_main(struct android_app *app)
             continue;
         }
         if (game.classic_changed) { game.classic_changed = 0; classic_view = game.classic; cfg_save(); }
+        if (game.style_req) { game.style_req = 0; style_apply(&game, 1); }
         if (in_seq) seq_frame(app, dt);
         else game_frame(dt);
         if (game.quit) { ANativeActivity_finish(app->activity); game.quit = 0; }

@@ -541,6 +541,8 @@ TEMPERATURE (148,160)-(154,192), SHIELD STRENGTH (165,160)-(171,192), HARD DISK 
 - 1.1.1: adaptive Android launcher icon (`port/android/res/mipmap-anydpi-v26`, foreground = title robot in the inner
   72 of 108 dp on black). A virtual controller overlay (two sticks, FIRE, USE) and side-bar touch zones were tried
   and rejected by the owner; touch stays: tap the cockpit, swipe/tap in the right monitor (commit e003a0f).
+- 1.1.2: a click/tap on the BLDG# box (no function in the original) switches DOS/Amiga (`style_req`, ui.c H_BLDG,
+  handled by the front ends); before that touch had no way to do it. Checked by `--paneltest`.
 
 ## Classic view (port 1.1, `render.c` › render_classic, `game.c` › classic_move)
 - Movement like the arrows of the original: one cell per press (repeat while held, 0.24 s), quarter turns

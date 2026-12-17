@@ -47,8 +47,8 @@ and copies them into its own folder once.
 | weapon / scanner / plotter | B / X / Y | click the buttons (F weapon, M plotter) |
 | disk menu, pause | Back, Start | click the disk button, P |
 | cockpit mode (every button and menu) | LB or D-pad, then D-pad / stick to choose, A click, X name, B back; right stick moves the pointer, RT fires at it (hot spots) | left click = press, right click = name |
-| DOS / Amiga style | left stick click | Tab or F9 |
-| 3D / classic view | right stick click | V, or click the compass box |
+| DOS / Amiga style | left stick click | Tab or F9, or click / tap the `BLDG#` box (top left) |
+| 3D / classic view | right stick click | V, or click / tap the compass box |
 | fullscreen | | F11 or Alt+Enter |
 | quit (asks first) | | Esc |
 
@@ -75,8 +75,9 @@ the C code and most of the documentation were written largely by the AI, directe
 
 ## Status
 
-1.1.1: the whole game is implemented and every part was tested on its own, but nobody has played it through to
-the end yet. Bug reports are welcome (issues). 1.1 added the classic view, 1.1.1 a proper Android launcher icon.
+1.1.2: the whole game is implemented and every part was tested on its own, but nobody has played it through to
+the end yet. Bug reports are welcome (issues). 1.1 added the classic view, 1.1.1 a proper Android launcher icon,
+1.1.2 the DOS/Amiga switch by touch.
 
 ## Legal
 
