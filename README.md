@@ -101,7 +101,7 @@ the C code and most of the documentation were written largely by the AI, directe
 
 ## Status
 
-1.1.4: compared with the original routine by routine, 18 differences in the rules removed, room screens like the original. 1.1.3: the game can be won; up to 1.1.2 the 25
+1.1.5: the things in the storage rooms lie in the shelf. 1.1.4: compared with the original routine by routine, 18 differences in the rules removed, room screens like the original. 1.1.3: the game can be won; up to 1.1.2 the 25
 data disks could not be taken. Three tests guard this now: a test player that plays the whole mission by the rules
 (`viper3d --missiontest SEED[,SEED...] [fight] [3d] [rt] [hints] [save]`), checks for the rules that were wrong (`port/tests/rules.sh`)
 and the real program played with an artificial gamepad (`port/tests/padplay.sh`). Bug reports are welcome (issues).

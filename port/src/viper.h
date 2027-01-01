@@ -238,6 +238,8 @@ typedef struct {
     Robot robots[MAX_ROBOTS];
     Effect fx[MAX_FX];
     Image wall_tex, wall_tex_v, room_tex[12], objs, blast, rooms_sheet;
+    Image store_tex; uint8_t store_px[64 * 40];     /* the open storage room of this floor with its things (w 0: still closed) */
+    Image comp_tex; uint8_t comp_px[64 * 40];       /* the computer room once the disks are uploaded (w 0: not yet) */
     GuardGfx guards[33];
     /* port 1.1, classic view: steps of one cell and quarter turns like the original, the right monitor
      * composed from the original corridor pictures (0x03F1E) instead of the 3D view */
@@ -299,6 +301,9 @@ void game_change_floor(Game *g, int maze, const char *msg);
 int  ui_hotspot_at(const Game *g, int x, int y);   /* index into ui.hs or -1 */
 void ui_click(Game *g, int x, int y, int button);  /* button 1 = left, 3 = right (identify) */
 void ui_release(Game *g);
+void ui_store_picture(Game *g);                     /* before a picture is drawn: the open store with what lies in it, the computer at work */
+void ui_cubicle_rect(const Game *g, int i, int r[4]);   /* where cubicle i is on the screen */
+int  game_store_here(const Game *g);               /* the Viper faces the cubicles of an open storage room */
 void ui_text_start(Game *g, int fg, int bg);       /* communication / terminal room: start typing u->text */
 int  ui_in_view(int x, int y);                     /* point inside the right monitor? */
 void render_view(Game *g, uint32_t *fb);           /* 3D view into the right monitor */

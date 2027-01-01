@@ -714,6 +714,8 @@ const Image *game_room_tex(const Game *g, int t)
 {
     int k = t - 4;
     if (k < 0 || k >= 12) k = 0;
+    if (t == 9 && g->store_tex.w > 0) return &g->store_tex;
+    if (t == 10 && g->comp_tex.w > 0) return &g->comp_tex;
     if (g->style && g->room_ami_n[k] > 0) {
         const Ui *u = &g->ui;
         int d = t == 4 ? 0 : t == 5 ? 1 : -1;             /* shuttle / turbolift doors opening (0x1ED80) */
@@ -743,6 +745,8 @@ static int facing_back_wall(const Game *g)
     int t = cell_type(g, x, y);
     return t == 3 || t == 2;          /* (2: the arrival turbolift may open straight into a corridor) */
 }
+
+int game_store_here(const Game *g) { return game_room_type(g) == 9 && g->storage_open[g->floor] && facing_back_wall(g); }
 
 static int box_with(const Game *g, int code)
 {

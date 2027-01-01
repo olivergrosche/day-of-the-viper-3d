@@ -201,9 +201,10 @@ TEMPERATURE (148,160)-(154,192), SHIELD STRENGTH (165,160)-(171,192), HARD DISK 
   card >= colour (has_card 0x0B35A, "ACCESS DENIED" colour 0xD) then the Viper moves TWO cells, i.e. into the room
   behind the door; other types cannot be entered directly. Leaving a room also passes the door (card check).
   Energy is spent per step: every 11 steps 1 + shield + DS:0x8DC6 + weapon px, and 1 px damage self repair.
-- A room is one cell behind a door; inside, the monitor shows the room picture doubled (128x76). The port keeps
+- A room is one cell behind a door; inside, the original shows the room picture in its own size, 64x38 at (217,60), between
+  the side walls (0x052BC; an early note said "doubled", that was wrong). The 3D view stands close to it. The port keeps
   free movement: doors pass with the card, rooms only via their door, robots stay on corridor cells; inside a
-  room the camera stands 0.75 cells before the back wall so the picture fills the monitor like the original.
+  room the camera stands 0.75 cells before the back wall, so the picture fills the monitor at twice its size.
 - Room functions need the Viper to face the back wall (facing_back_wall 0x04E58: door behind). Turbolift: USE
   TURBOLIFT? (YES/NO) -> floor panel (ROOMS (72,118)-(95,177) on cyan) -> floor button -> "ASCENDING/DESCENDING
   TO FLOOR# n" -> change_floor; the Viper arrives where it was last on that floor (WK words 19-21 = cell +
@@ -214,7 +215,9 @@ TEMPERATURE (148,160)-(154,192), SHIELD STRENGTH (165,160)-(171,192), HARD DISK 
 ### Storage rooms, combinations, recorder
 - Storage room (type 9, 0x0F692): locked until the floor's combination is typed on the keypad (ROOMS (0,118)-(71,188)
   at (208,44), keys 1775:0128: 0..9 + Enter); FORCE FIELD DEACTIVATED. sets the flag at DS:0xA2F0+7*maze+6. Open:
-  the room picture doubled with 6 cubicles (1775:0F56, small 10x8 icons 1775:0B1C) holding storage_slots; objects
+  the 6 cubicles on the room picture (1775:0F56, small 10x8 icons 1775:0B1C, drawn with every view once the store is open,
+  end of 0x03F1E) holding storage_slots; the port puts them into the picture itself (`ui_store_picture`), until 1.1.4 they
+  lay beside the openings. Computer room in state >= 2: five bars (242 + 3i, 69..83) in 6 B 7 D F (0x052BC, DOS). Objects
   move between holding boxes and cubicles like everywhere (object_click with slots 1..6).
 - COMBINATION item (0x0E576): the n-th note used creates combination n (= storage room of maze n): building digit
   n/5+1, floor digit n%5+1, three random(10) digits; "NOTE SHOWS: 11552", recorder opens with that note.

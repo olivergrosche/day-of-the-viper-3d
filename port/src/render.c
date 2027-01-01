@@ -633,7 +633,8 @@ paused:
 
 void render_frame(Game *g, uint32_t *fb)
 {
+    ui_store_picture(g);
     ui_compose(g, fb);
-    if (!g->ui.view_mode) render_view(g, fb);     /* room panels (turbolift, communication) replace it */
+    if (!g->ui.view_mode || (g->ui.view_mode == 4 && g->classic)) render_view(g, fb);     /* room panels (turbolift, communication) replace it */
     ui_draw_overlay(g, fb);
 }

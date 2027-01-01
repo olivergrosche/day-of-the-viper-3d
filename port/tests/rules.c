@@ -12,7 +12,7 @@ static int room(int type, int *x, int *y, int *h) { for (*y = 0; *y < MAZE_H; ++
 static int corridor(int *x, int *y, int n) { for (*y = 1; *y < MAZE_H - 1; ++*y) for (*x = 1; *x < MAZE_W - n; ++*x) { int ok = 1; for (int k = 0; k < n; k++) ok &= (g->maze.cell[*y][*x + k] & 0x8FF) == 2 && !(g->maze.cell[*y][*x + k] & 0x7F0); if (ok) return 1; } return 0; }
 static void ticks(int n) { static const Input none; for (int i = 0; i < n; i++) game_update(g, &none, 1 / 60.f); }
 static void robot(int i, int type, int x, int y, float hp) { Robot *r = &g->robots[i]; memset(r, 0, sizeof *r); r->alive = 1; r->type = type; r->hp = r->maxhp = hp; r->cx = x; r->cy = y; r->x = x + .5f; r->y = y + .5f; g->fl.robots_left++; }
-static void cub(int i) { long r = EXE_FAR + 0x0F56 + i * 10; ui_click(g, (exe_u16(r) + exe_u16(r + 4)) / 2, (exe_u16(r + 2) + exe_u16(r + 6)) / 2, 1); }
+static void cub(int i) { long r = EXE_FAR + 0x0F56 + i * 10; game_set_classic(g, 1); ui_click(g, (exe_u16(r) + exe_u16(r + 4)) / 2, (exe_u16(r + 2) + exe_u16(r + 6)) / 2, 1); }   /* the original's places = classic view */
 static int thing(int x, int y) { return g->maze.cell[y][x] >> 4 & 0x7F; }
 static void lay(int x, int y, int c) { g->maze.cell[y][x] = (uint16_t)((g->maze.cell[y][x] & ~0x7F0) | c << 4); }
 int main(int ac, char **av)
@@ -62,5 +62,22 @@ int main(int ac, char **av)
 #ifndef OLD_SOURCES
     fresh(24); g->gar_state = 3; room(8, &x, &y, &h); g->maze.cell[y][x] &= ~0x800; at(x, y, h); game_room_activate(g); { int t = 0; while (t < 60 * 60 && g->ui.text_done < g->ui.text_n) { ticks(1); t++; } T(g->end_state == 3 && t > 600 && t < 60 * 30, "19 UPLOADING ... is typed to its last line before the end (%.0f s)", t / 60.); }
 #endif
+    /* open storage room: a thing put into cubicle i changes the picture there and nowhere else, and "there" is an opening of the shelf */
+    for (int m = 0; m < 4; m++) {
+        static uint8_t rt[64 * 38]; static uint32_t was[1280 * 800]; int bad = 0, wrong = 0;
+        fresh(0); amiga_style(g, m & 1); game_set_classic(g, m >> 1); room(9, &x, &y, &h); g->maze.cell[y][x] &= ~0x800; lay(x, y, 0); at(x, y, h);
+        for (int i = 0; i < 64 * 38; i++) rt[i] = game_room_tex(g, 9)->px[i];
+        for (int i = 0; i < 6; i++) for (int Y = 0; Y < 8; Y++) for (int X = 0; X < 10; X++) { uint8_t c = rt[(8 + 14 * (i / 3) + Y) * 64 + 10 + 17 * (i % 3) + X]; int q = 0; for (int k = 0; k < 80; k++) q |= c == rt[(8 + k / 10) * 64 + 10 + k % 10]; wrong += !q; }        /* the force field: the same colours in every opening */
+        g->storage_open[0] = 1; memset(g->fl.slots, 0, sizeof g->fl.slots); g->ui.view_mode = 4; g->time = 0;
+        int k = m >> 1 ? 1 : 2, X0 = m >> 1 ? 217 : 185, Y0 = m >> 1 ? 60 : 41;
+        for (int i = 0; i < 6; i++) {
+            memset(g->fl.slots, 0, sizeof g->fl.slots); render_frame(g, fb); memcpy(was, fb, sizeof was); g->fl.slots[i] = 0x0D; render_frame(g, fb); int in = 0, out = 0;
+            for (int Y = 0; Y < 200; Y++) for (int X = 0; X < 320; X++) if (fb[(Y * 4 + 1) * 1280 + X * 4 + 1] != was[(Y * 4 + 1) * 1280 + X * 4 + 1]) { int u = (X - X0) / k - 10 - 17 * (i % 3), v = (Y - Y0) / k - 8 - 14 * (i / 3); if (u >= 0 && u < 10 && v >= 0 && v < 8) in++; else out++; }
+            bad += in < 15 * k * k || out;
+        }
+        if (m >> 1) { render_frame(g, fb); memcpy(was, fb, sizeof was); g->ui.view_mode = 0; render_frame(g, fb); wrong += memcmp(was, fb, sizeof was) != 0; }      /* the classic view stays as it is */
+        T(!bad && !wrong, "21 %s, %s: things lie in the openings of the shelf (%d of 6 wrong, picture %s)", m & 1 ? "Amiga" : "DOS", m >> 1 ? "classic" : "3D", bad, wrong ? "WRONG" : "right");
+    }
+    fresh(24); game_set_classic(g, 1); room(10, &x, &y, &h); g->maze.cell[y][x] &= ~0x800; at(x, y, h); { int n[2]; for (int s2 = 0; s2 < 2; s2++) { g->gar_state = s2 ? 3 : 1; render_frame(g, fb); n[s2] = 0; static const int col[5] = { 6, 0xB, 7, 0xD, 0xF }; for (int b = 0; b < 5; b++) for (int Y = 69; Y <= 83; Y++) for (int X = 0; X < 2; X++) n[s2] += (fb[(Y * 4 + 1) * 1280 + (242 + 3 * b + X) * 4 + 1] & 0xFFFFFF) == (ega_rgb[col[b]] & 0xFFFFFF); } T(n[1] == 150 && n[0] < 75, "22 five bars on the computer's screen once the disks are uploaded (%d dots before, %d after)", n[0], n[1]); }
     fprintf(stderr, "rules test: %d failures\n", fails); return fails != 0;
 }

@@ -394,8 +394,8 @@ static int room_test(Game *g, const char *prefix)
         int empty = -1;
         for (int i = 0; i < 6 && empty < 0; i++) if (!g->fl.slots[i]) empty = i;
         click_hs(g, 19, 1);
-        long r = EXE_FAR + 0x0F56 + (empty < 0 ? 0 : empty) * 10;
-        ui_click(g, (exe_u16(r) + exe_u16(r + 4)) / 2, (exe_u16(r + 2) + exe_u16(r + 6)) / 2, 1);
+        int r[4]; ui_cubicle_rect(g, empty < 0 ? 0 : empty, r);
+        ui_click(g, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 1);
         CHECK(empty >= 0 && g->fl.slots[empty] == 0x0D && g->inv[2] == 0, "crystal moved into cubicle %d", empty + 1);
         ui_update(g, 1.0f); render_frame(g, fb);
         snprintf(out, sizeof out, "%s_storage.bmp", prefix); save_fb(out);

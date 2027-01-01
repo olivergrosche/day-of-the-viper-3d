@@ -662,6 +662,11 @@ void ui_draw_overlay(Game *g, uint32_t *fb)
                 if (c) put_px(fb, o->x0 + x - x0, o->y0 + y - y0, ega_rgb[c & 63]);
             }
     }
+    if (u->view_mode == 4 && u->sel >= H_CUB0 && u->sel < H_CUB0 + 6) {
+        int r[4]; ui_cubicle_rect(g, u->sel - H_CUB0, r);
+        for (int x = r[0]; x <= r[2]; x++) { put_px(fb, x, r[1], ega_rgb[0xB]); put_px(fb, x, r[3], ega_rgb[0xB]); }
+        for (int y = r[1]; y <= r[3]; y++) { put_px(fb, r[0], y, ega_rgb[0xB]); put_px(fb, r[2], y, ega_rgb[0xB]); }
+    }
     if (u->sel == H_OBJECT && code) {
         for (int x = o->x0; x <= o->x1; x++) { put_px(fb, x, o->y0, ega_rgb[0xB]); put_px(fb, x, o->y1, ega_rgb[0xB]); }
         for (int y = o->y0; y <= o->y1; y++) { put_px(fb, o->x0, y, ega_rgb[0xB]); put_px(fb, o->x1, y, ega_rgb[0xB]); }
@@ -950,6 +955,52 @@ static void draw_text_screen(Ui *u)
     else print_glyph_line(u, 190, 112, line, u->text_fg);
 }
 
+/* 0x03F1E: an open storage room shows its six cubicles on the room picture, which stands at (217,60) in its own size.
+ * The port puts them into the picture itself, so they are in their place at every size. */
+void ui_store_picture(Game *g)
+{
+    Ui *u = &g->ui;
+    g->store_tex.w = g->comp_tex.w = 0;
+    if (g->gar_state >= 2 && !g->style) {                    /* 0x052BC: five bars on the computer's screen, (242..256, 69..83); DOS only */
+        static const uint8_t col[5] = { 6, 0xB, 7, 0xD, 0xF };
+        const Image *c = game_room_tex(g, 10);
+        if (c && c->px && c->w * c->h <= (int)sizeof g->comp_px && c->w > 38 && c->h > 23) {
+            memcpy(g->comp_px, c->px, (size_t)c->w * c->h);
+            for (int b = 0; b < 5; b++) for (int y = 69 - 60; y <= 83 - 60; y++) for (int x = 0; x < 2; x++) g->comp_px[y * c->w + 242 - 217 + 3 * b + x] = col[b];
+            g->comp_tex = *c; g->comp_tex.px = g->comp_px;
+        }
+    }
+    if (!g->storage_open[g->floor]) return;
+    const Image *rt = game_room_tex(g, 9);
+    if (!rt || !rt->px || rt->w * rt->h > (int)sizeof g->store_px) return;
+    memcpy(g->store_px, rt->px, (size_t)rt->w * rt->h);
+    for (int i = 0; i < 6; i++) {
+        long r = T_CUBICLE + i * 10;
+        int x0 = exe_u16(r) - 217, y0 = exe_u16(r + 2) - 60, code = g->fl.slots[i], sx = 0, sy = 0;
+        int ami = ami_icons(u) && code <= 0x51, have = code > 0 && code < 0x57;
+        const Image *im = ami ? &u->objs_ami : &u->objs;
+        if (have && ami) ami_small(code, &sx, &sy);
+        else if (have) { sx = exe_u16(T_SMALL + code * 8); sy = exe_u16(T_SMALL + code * 8 + 2); }
+        for (int y = 0; y < 8; y++)
+            for (int x = 0; x < 10; x++) {
+                if (x0 + x < 0 || y0 + y < 0 || x0 + x >= rt->w || y0 + y >= rt->h) continue;
+                g->store_px[(y0 + y) * rt->w + x0 + x] = have && sx + x < im->w && sy + y < im->h ? im->px[(sy + y) * im->w + sx + x] : 0;
+            }
+    }
+    g->store_tex = *rt; g->store_tex.px = g->store_px;
+}
+void ui_cubicle_rect(const Game *g, int i, int r[4])
+{
+    for (int k = 0; k < 4; k++) r[k] = exe_u16(T_CUBICLE + i * 10 + k * 2);
+    if (g->classic) return;
+    r[0] = 185 + 2 * (r[0] - 217); r[2] = 186 + 2 * (r[2] - 217); r[1] = 41 + 2 * (r[1] - 60); r[3] = 42 + 2 * (r[3] - 60);
+}
+static int cubicle_at(const Game *g, int x, int y)
+{
+    for (int i = 0; i < 6; i++) { int r[4]; ui_cubicle_rect(g, i, r); if (x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]) return i; }
+    return -1;
+}
+
 static void draw_room_panel(Game *g)
 {
     Ui *u = &g->ui;
@@ -979,22 +1030,10 @@ static void draw_room_panel(Game *g)
             for (int x = 0; x <= 71; x++)
                 if (rs->px && x < rs->w && y < rs->h) u->scr[44 + y - 118][208 + x] = rs->px[y * rs->w + x];
         print_at(u, 228, 55, u->keypad, 0xD, 0);          /* typed digits 0x0F869 */
-    } else if (u->view_mode == 4) {                      /* storage cubicles: room picture doubled */
-        const Image *rt = game_room_tex(g, 9);
+    } else if (u->view_mode == 4) {                      /* storage cubicles: the room picture doubled, as the 3D view shows it */
+        const Image *rt = game_room_tex(g, 9);           /* (the classic view draws it itself, at its original size) */
         for (int y = 0; y < 76; y++)
             for (int x = 0; x < 128; x++) u->scr[41 + y][185 + x] = rt->px[(y / 2) * rt->w + x / 2];
-        for (int i = 0; i < 6; i++) {
-            long r = T_CUBICLE + i * 10;
-            int x0 = exe_u16(r), y0 = exe_u16(r + 2), x1 = exe_u16(r + 4), y1 = exe_u16(r + 6);
-            fill(u, x0, y0, x1, y1, 0);
-            int code = g->fl.slots[i];
-            if (code > 0 && code < 0x57) {
-                long sr = T_SMALL + code * 8;
-                if (ami_icons(u) && code <= 0x51) { int ax, ay; ami_small(code, &ax, &ay); blit_img(u, &u->objs_ami, ax, ay, ax + 9, ay + 7, x0, y0); }
-                else blit_objs(u, exe_u16(sr), exe_u16(sr + 2), exe_u16(sr + 4), exe_u16(sr + 6), x0, y0);
-            }
-            if (u->sel == H_CUB0 + i) frame(u, x0, y0, x1, y1, 0xB);
-        }
     } else if (u->view_mode == 2) {                      /* communication / terminal text */
         fill(u, 0xB9, 0x2A, 0x138, 0x73, u->text_bg);
         draw_text_screen(u);
@@ -1022,7 +1061,7 @@ void ui_pad_nav(Game *g, int dx, int dy)
     } else if (u->view_mode == 3) {
         for (int i = 0; i < 11; i++) { int r[4]; key_rect(u, i, r); ADD_RECT(r[0], r[1], r[2], r[3]); }
     } else {
-        if (u->view_mode == 4) for (int i = 0; i < 6; i++) ADD_TAB(T_CUBICLE, i, 10);
+        if (u->view_mode == 4) for (int i = 0; i < 6; i++) { int r[4]; ui_cubicle_rect(g, i, r); ADD_RECT(r[0], r[1], r[2], r[3]); }
         if (u->lmode == 4) for (int i = 0; i < 5; i++) ADD_TAB(T_RECBTN, i, 10);
         for (int i = 0; i < u->nhs; i++) {
             const Hotspot *h = &u->hs[i];
@@ -1057,8 +1096,8 @@ void ui_pad_nav(Game *g, int dx, int dy)
         int h = ui_hotspot_at(g, (int)u->ptr_x, (int)u->ptr_y), code = 0;   /* an object there: its name */
         if (h >= H_BOX0 && h < H_BOX0 + 10) code = g->inv[h - H_BOX0];
         if (h == H_OBJECT) code = cell_object(g);
-        if (u->view_mode == 4)
-            for (int i = 0; i < 6; i++) if (in_rect(T_CUBICLE + i * 10, (int)u->ptr_x, (int)u->ptr_y)) code = g->fl.slots[i];
+        int cub = u->view_mode == 4 ? cubicle_at(g, (int)u->ptr_x, (int)u->ptr_y) : -1;
+        if (cub >= 0) code = g->fl.slots[cub];
         if (code > 0 && (dx || dy)) ui_message(g, item_name(code), 7);
     }
 }
@@ -1132,13 +1171,14 @@ void ui_click(Game *g, int x, int y, int button)
         }
         return;
     }
+    if (!u->view_mode && g->classic && game_store_here(g) && ui_in_view(x, y) && cubicle_at(g, x, y) >= 0) u->view_mode = 4;      /* 0x0F692: at once */
     if (u->view_mode == 4 && ui_in_view(x, y)) {          /* cubicles: move / identify */
-        for (int i = 0; i < 6; i++)
-            if (in_rect(T_CUBICLE + i * 10, x, y)) {
-                if (button == 3) ui_message(g, item_name(g->fl.slots[i]), 7);
-                else object_click(g, H_CUB0 + i);
-                return;
-            }
+        int i = cubicle_at(g, x, y);
+        if (i >= 0) {
+            if (button == 3) ui_message(g, item_name(g->fl.slots[i]), 7);
+            else object_click(g, H_CUB0 + i);
+            return;
+        }
         if (button == 1 && u->sel < 0) u->view_mode = 0;
         return;
     }
