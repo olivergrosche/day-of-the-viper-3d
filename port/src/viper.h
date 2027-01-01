@@ -318,6 +318,7 @@ int  snd_render_wav(const char *datadir, const char *path, float seconds, int ef
 void game_sound(Game *g, int id);                 /* records the request (tests) and plays it */
 
 int  game_init(Game *g, const char *datadir);
+int  mission_main(Game *g, const char *datadir, const char *seeds, int with_fights, uint32_t *fb);   /* mission.c, test */
 void game_load_floor(Game *g, int floor);
 void game_update(Game *g, const Input *in, float dt);
 void render_frame(Game *g, uint32_t *fb);

@@ -426,7 +426,7 @@ static int cell_object(Game *g)
     int x = (int)g->pl.x, y = (int)g->pl.y;
     if (x < 0 || y < 0 || x >= MAZE_W || y >= MAZE_H) return 0;
     int c = g->maze.cell[y][x], code = (c >> 4) & 0x7F, t = c & 15;
-    if (t != 2 && t != 5) return 0;
+    if (t < 2 || t == 3) return 0;              /* 0x0720C: whatever cell the Viper stands in, the rooms too */
     if (code < 1 || code > 0x51 || code == 0x41) return 0;
     if (c & 0x800) {
         int lit = 0;
@@ -777,9 +777,9 @@ static void object_click(Game *g, int h)
     }
     int *a = slot_ref(g, src, &cb), *b = slot_ref(g, h, &cb2);
     if (!a || !b) return;                                   /* clicked elsewhere: selection dropped */
-    if (h == H_OBJECT) {                                    /* drop on the floor of a corridor cell */
+    if (h == H_OBJECT) {                                    /* drop on the floor, of a room too (0x0720C) */
         int t = g->maze.cell[(int)g->pl.y][(int)g->pl.x] & 15;
-        if (t != 2 && t != 5) return;
+        if (t < 2 || t == 3) return;
     }
     int va = *a, vb = *b;
     if (src == H_OBJECT) store_floor(g, vb); else *a = vb;

@@ -624,6 +624,9 @@ static int shot_mode(Game *g, int argc, char **argv)
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--roomtest") && i + 1 < argc) return room_test(g, argv[i + 1]);
     for (int i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "--missiontest") && i + 1 < argc)
+            return mission_main(g, g->datadir, argv[i + 1], i + 2 < argc && !strcmp(argv[i + 2], "fight"), fb);
+    for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--plottest") && i + 1 < argc) return plot_test(g, argv[i + 1]);
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--classictest") && i + 1 < argc) return classic_test(g, argv[i + 1]);
@@ -861,7 +864,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--shot") || !strcmp(argv[i], "--bench") || !strcmp(argv[i], "--paneltest") ||
                  !strcmp(argv[i], "--roomtest") || !strcmp(argv[i], "--seqshots") || !strcmp(argv[i], "--amigaintro") || !strcmp(argv[i], "--amigaend") ||
                  !strcmp(argv[i], "--combattest") || !strcmp(argv[i], "--plottest") || !strcmp(argv[i], "--blasttest") ||
-                 !strcmp(argv[i], "--classictest"))
+                 !strcmp(argv[i], "--classictest") || !strcmp(argv[i], "--missiontest"))
             want_shot = 1;
     }
     static Game game;

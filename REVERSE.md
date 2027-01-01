@@ -181,7 +181,7 @@ TEMPERATURE (148,160)-(154,192), SHIELD STRENGTH (165,160)-(171,192), HARD DISK 
 - Circuit board 0x0C0AC: chips drawn per state from 20 sprites at DS:0x2FB8 (bottom-left at socket x0/y1);
   damaged chips use sprite damaged_chip_sprite 0x0C298 = {13,13,13,13,15,18,14,15,16,19,14,17,14}[i].
 - Objects (object_click 0x0720C): click selects (cyan 0xB frame on the rect), click on the same = use (double
-  click), click on another box / floor / storage slot = move or swap. The floor object is the Viper's own cell;
+  click), click on another box / floor / storage slot = move or swap. The floor object is the Viper's own cell, of ANY type (rooms too: the data disks lie in the terminal rooms, type 8);
   it is hidden in DARK cells (bit 0x800, set by hide_area) unless PHOTON EMITTER (ON) 0x22 is in a holding box.
   Room type 9 = storage room: its 6 items are storage_slots DS:0xA2AE (shown at rects 1775:0F56 + 10i).
 - use_item 0x0CD78: crystals 0x0B-0x0F energy += random(6)+6 / random(8)+14 / random(20)+26 / random(40)+50 /
@@ -521,6 +521,7 @@ TEMPERATURE (148,160)-(154,192), SHIELD STRENGTH (165,160)-(171,192), HARD DISK 
 - [x] Installed on the Pixel (1.1.0 + adaptive icon = 1.1.1 content, data pushed into the app folder; runs on PowerVR)
   and the tablet (1.1.0, fresh-user import test passed)
 - [ ] Install on the Steam Deck (Windows build under Proton, `port/tools/deploy-deck.sh`)
+- [x] The whole mission played by a test player (`--missiontest`, port/src/mission.c), 26 of 26 games won (1.1.3)
 - [ ] A full playthrough on real hardware (all 25 floors, Gar, the endings in play)
 
 ### Documentation

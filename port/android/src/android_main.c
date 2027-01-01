@@ -15,6 +15,7 @@
  * access", searches Download, Documents and the storage root for the game folder, a ZIP of it and the Amiga
  * floppy image, and imports them into <app external files>/data. Saves in the app's own files. */
 #include <android_native_app_glue.h>
+#include <android/asset_manager.h>
 #include <android/log.h>
 #include <android/window.h>
 #include <EGL/egl.h>
@@ -567,11 +568,37 @@ static int start_game(struct android_app *app)
     char mutefile[600];                              /* tests: a file "mute" next to data/ silences the game */
     const char *ext = app->activity->externalDataPath ? app->activity->externalDataPath : "/sdcard/Documents";
     snprintf(mutefile, sizeof mutefile, "%s/mute", ext);
+#ifdef VIPER_MUTE                                    /* test installs (VIPER_PACKAGE) are always silent */
+    snd_open(datadir, 1);
+#else
     snd_open(datadir, file_exists(mutefile));
+#endif
     style_apply(&game, 0);
     if (seq_init(datadir)) { seq_start(0); in_seq = 1; snd_music_start(); }
     return 1;
 }
+
+#ifdef VIPER_BUNDLED
+/* personal build (VIPER_BUNDLE in build-apk.sh): the player's own game files travel as assets/game.zip and are
+ * imported on the first start, so the setup screen and the file access are not needed. Never for distribution. */
+static void bundle_import(struct android_app *app)
+{
+    if (import_data_ok(datadir)) return;
+    AAsset *as = AAssetManager_open(app->activity->assetManager, "game.zip", AASSET_MODE_STREAMING);
+    if (!as) { LOG("no bundled game.zip"); return; }
+    char zip[600], log[2048] = "", buf[16384];
+    snprintf(zip, sizeof zip, "%s/game.zip", app->activity->internalDataPath);
+    FILE *f = fopen(zip, "wb");
+    int n, ok = f != NULL;
+    while (ok && (n = AAsset_read(as, buf, sizeof buf)) != 0)
+        if (n < 0 || fwrite(buf, 1, n, f) != (size_t)n) ok = 0;
+    if (f && fclose(f) != 0) ok = 0;
+    AAsset_close(as);
+    int have = ok ? import_from(zip, datadir, 0, log, sizeof log) : 0;
+    remove(zip);
+    LOG("bundled game files: DOS %s, Amiga %s", have & 1 ? "yes" : "NO", have & 2 ? "yes" : "no");
+}
+#endif
 
 void android_main(struct android_app *app)
 {
@@ -590,6 +617,9 @@ void android_main(struct android_app *app)
         }
         fclose(f); } }
     LOG("data %s, save %s", datadir, savepath);
+#ifdef VIPER_BUNDLED
+    bundle_import(app);
+#endif
     int ok = import_data_ok(datadir) && start_game(app);
     setup_mode = !ok;
     int had_access = 0, searched = 0;

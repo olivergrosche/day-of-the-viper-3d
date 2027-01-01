@@ -75,9 +75,11 @@ the C code and most of the documentation were written largely by the AI, directe
 
 ## Status
 
-1.1.2: the whole game is implemented and every part was tested on its own, but nobody has played it through to
-the end yet. Bug reports are welcome (issues). 1.1 added the classic view, 1.1.1 a proper Android launcher icon,
-1.1.2 the DOS/Amiga switch by touch.
+1.1.3: the game can be won. In all versions up to 1.1.2 it could not: objects inside rooms were invisible and could not be
+taken, and that is where the 25 data disks lie. Since 1.1.3 a test player (`viper3d --missiontest SEED[,SEED...] [fight]`)
+plays the whole mission by the rules, from empty holding boxes to the end sequence. It won all 26 games it played, 8 of them
+with every robot on the floors. Bug reports are welcome (issues). 1.1 added the classic view, 1.1.1 a proper Android launcher
+icon, 1.1.2 the DOS/Amiga switch by touch.
 
 ## Legal
 

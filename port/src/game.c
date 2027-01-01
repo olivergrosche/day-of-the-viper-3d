@@ -1419,9 +1419,10 @@ void game_update(Game *g, const Input *in, float dt)
             if ((g->maze.cell[cy][cx] & 15) == 2 && c >= 0x3B && c <= 0x40) trap(g, c);
             if ((g->maze.cell[cy][cx] & 15) == 3) game_sound(g, SND_DOOR);   /* 0x0BFDA after a door step */
             /* port addition: walking over an object picks it up into the first free
-             * holding box; the original way (object window -> holding box) stays */
+             * holding box; the original way (object window -> holding box) stays. In the
+             * rooms too: that is where the data disks lie */
             int t = g->maze.cell[cy][cx] & 15, oc = (g->maze.cell[cy][cx] >> 4) & 0x7F;
-            if ((t == 2 || t == 5) && oc >= 1 && oc <= 0x51 && oc != 0x41 && !(oc >= 0x3B && oc <= 0x40) &&
+            if ((t == 2 || t >= 4) && oc >= 1 && oc <= 0x51 && oc != 0x41 && !(oc >= 0x3B && oc <= 0x40) &&
                 game_is_lit(g, cx, cy)) {
                 for (int i = 0; i < 10; i++)
                     if (!g->inv[i]) {
