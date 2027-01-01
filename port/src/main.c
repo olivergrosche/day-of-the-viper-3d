@@ -625,7 +625,10 @@ static int shot_mode(Game *g, int argc, char **argv)
         if (!strcmp(argv[i], "--roomtest") && i + 1 < argc) return room_test(g, argv[i + 1]);
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--missiontest") && i + 1 < argc)
-            return mission_main(g, g->datadir, argv[i + 1], i + 2 < argc && !strcmp(argv[i + 2], "fight"), fb);
+            {
+                char how[80] = ""; for (int k = i + 2; k < argc; k++) snprintf(how + strlen(how), sizeof how - strlen(how), "%s ", argv[k]);
+                return mission_main(g, g->datadir, argv[i + 1], how, fb);
+            }
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--plottest") && i + 1 < argc) return plot_test(g, argv[i + 1]);
     for (int i = 1; i < argc; i++)
@@ -701,7 +704,7 @@ static int shot_mode(Game *g, int argc, char **argv)
     if (getenv("VIPER_VIEW")) {                   /* test stills: a right-monitor panel (1 lift, 2 text, 3 keypad) */
         g->ui.view_mode = atoi(getenv("VIPER_VIEW"));
         snprintf(g->ui.keypad, sizeof g->ui.keypad, "123");
-        g->ui.text_n = 3; g->ui.comm_t = 3.0f;
+        g->ui.text_n = 3;
         snprintf(g->ui.text[0], sizeof g->ui.text[0], "WELCOME TO THE");
         snprintf(g->ui.text[1], sizeof g->ui.text[1], "SLDF BASE COMPLEX");
         snprintf(g->ui.text[2], sizeof g->ui.text[2], "TEST LINE");
@@ -1025,10 +1028,10 @@ int main(int argc, char **argv)
     }
     last = SDL_GetPerformanceCounter();
     while (running) {
-        /* end of the game: VIPER-5 LINK TERMINATED (after 2 s) or the terminal's final text (after 8 s
+        /* end of the game: VIPER-5 LINK TERMINATED (after 2 s) or the terminal's final text (once it is typed
          * or when its panel is closed) -> end sequence, then a new game or quit */
         if (g->end_state && ((g->end_state < 3 && g->end_t > 2.0f) ||
-                             (g->end_state == 3 && (g->end_t > 8.0f || !u->view_mode)))) {
+                             (g->end_state == 3 && (u->text_done >= u->text_n || !u->view_mode)))) {
             int r = 1;
             if (seq_init(datadir)) { seq_start(g->end_state); g_seq_kind = g->end_state; r = seq_loop(ren, tex, &pad, nopad); g_seq_kind = -1; }
             if (r == 2) break;
@@ -1100,7 +1103,7 @@ int main(int argc, char **argv)
                 if (e.button.button == SDL_BUTTON_RIGHT) { rmb = 1; rmb_drag = 0; rmb_x = e.button.x; rmb_y = e.button.y; }
                 else if (e.button.button == SDL_BUTTON_LEFT) {
                     int px = (int)u->ptr_x, py = (int)u->ptr_y;
-                    if (u->weapon_on && ui_in_view(px, py)) lmb_fire = 1;
+                    if (u->weapon_on && !u->paused && u->sel < 0 && !u->view_mode && ui_in_view(px, py)) lmb_fire = 1;
                     else ui_click(g, px, py, 1);
                 }
                 break;
@@ -1214,7 +1217,8 @@ int main(int argc, char **argv)
             int trig = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 12000 ||
                        SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
             if (trig) {             /* in cockpit mode with the pointer in the right monitor: fire at the pointer */
-                if (u->pad_nav && ui_in_view((int)u->ptr_x, (int)u->ptr_y)) { if (g->chip[11] == 1) u->weapon_on = 1; lmb_fire = 2; }
+                if (u->view_mode || u->prompt || u->paused) { }   /* an open panel or a question: nothing to shoot at */
+                else if (u->pad_nav && ui_in_view((int)u->ptr_x, (int)u->ptr_y)) { if (g->chip[11] == 1) u->weapon_on = 1; lmb_fire = 2; }
                 else { ui_cockpit_mode(g, 0); centre_fire = 1; }
             } else if (lmb_fire == 2) lmb_fire = 0;
         }

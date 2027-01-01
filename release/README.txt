@@ -1,4 +1,4 @@
-Day of the Viper 3D 1.1.3 - unofficial reimplementation of Day of the Viper (Accolade 1989)
+Day of the Viper 3D 1.1.4 - unofficial reimplementation of Day of the Viper (Accolade 1989)
 https://github.com/olivergrosche/day-of-the-viper-3d
 
 YOU NEED YOUR OWN COPY OF THE ORIGINAL DOS GAME. No game files are included.
@@ -7,6 +7,12 @@ YOU NEED YOUR OWN COPY OF THE ORIGINAL DOS GAME. No game files are included.
    or a ZIP of it next to viper3d.exe. For the Amiga style also put the Amiga floppy image (.adf) there.
 2. Start viper3d.exe. On the first start it copies the files into the folder "Game" next to it.
    "viper3d.exe --check" (in a command window) shows what was found.
+
+How to win: find the access cards (blue: floor 1), take the data disk from the terminal room of all 25 floors and load
+them (needs the disk controller, floor 4 of building 1), repair the computer interface, shoot GAR on the last floor
+of building 5, upload the disks in the computer room, then use a terminal room.
+Use a thing: click its holding box twice (gamepad: D-pad to the box, A twice). Switch the SHIELD on (button with the
+blue globe), it is off at the start. Every robot has a hot spot. Save often (disk button).
 
 Controls (gamepad / keyboard and mouse):
   walk, strafe ........ left stick / W A S D

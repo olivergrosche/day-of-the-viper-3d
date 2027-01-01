@@ -389,9 +389,18 @@ TEMPERATURE (148,160)-(154,192), SHIELD STRENGTH (165,160)-(171,192), HARD DISK 
   = shuttle/turbolift/repair doors; frames [long length][long back length] + records [word offset][word
   n-1][n words XORed down a column] on the 5-plane screen (40 bytes/row, 8000/plane); frame 0 draws the
   64x38 picture at (217,60), the loop runs from frame 1 (0x1ECEC), doors step through 0x1ED80/0x1EEB6.
-- Closeup.gfx (0x17778): four 144x76 close-ups drawn at (176,41) inside the monitor: 0 keypad, 1 lift
-  tunnel, 2 terminal screen, 3 lift with floor buttons (clicks 0x1EF8C x 293-301, y 50+11i in pointer
-  coordinates 9 px right of the screen; the keypad equals the DOS layout).
+- Closeup.gfx (0x17778): four close-ups, columns 0..129 drawn at (184,41)-(313,116), the whole monitor (0x177D0: target x 176
+  with both blitter shifts at 8, last word masked to 2 px; the port had them 8 px too far left until 1.1.3): 0 keypad, 1 lift
+  tunnel, 2 terminal screen, 3 lift with floor buttons (clicks 0x1EF8C x 293-301, y 50+11i; pointer
+  and screen coordinates are the same). Keys 0x208C8: x 237+11c, y 62+11r (DOS keys +9, -1); digits at (231,51) colour 14.
+  The small letters of the game stand below the pictures, rows 155 and 163 (0x20C2C).
+- Text screens: DOS 0x01148 types at (190,112), 20 columns, one letter per delay 0x01DF8(1000) = about one 18.2 Hz tick;
+  a finished line moves up 7 px, 9 older lines; after END on with line 10; Space or the right button ends it; message
+  display cleared first (0x01B18). Amiga 0x212B6 (communication, colour 11 on 10) and 0x21448 (terminal, 188..309 x 45..110
+  painted 9, text 15): top row 104, x 189, 8 older lines, a letter every 3 steps, endless from the first line.
+  UPLOADING ... (mission state 3) is typed once, then the end. The thing on the floor is painted over by every such screen.
+- Open: in the Amiga style message display, building and floor use the DOS letters, the Amiga has its own (37 of 58 differ).
+  The tunnel close-up (1) during a shuttle ride is not shown.
 
 ### Data Structures
 *(TBD)*
@@ -521,6 +530,7 @@ TEMPERATURE (148,160)-(154,192), SHIELD STRENGTH (165,160)-(171,192), HARD DISK 
 - [x] Installed on the Pixel (1.1.0 + adaptive icon = 1.1.1 content, data pushed into the app folder; runs on PowerVR)
   and the tablet (1.1.0, fresh-user import test passed)
 - [ ] Install on the Steam Deck (Windows build under Proton, `port/tools/deploy-deck.sh`)
+- [x] Routine by routine comparison of rules, items, rooms and clicks (January 2027): 18 differences (and later the text screens), all removed in 1.1.4, one check each in port/tests/rules.c
 - [x] The whole mission played by a test player (`--missiontest`, port/src/mission.c), 26 of 26 games won (1.1.3)
 - [ ] A full playthrough on real hardware (all 25 floors, Gar, the endings in play)
 

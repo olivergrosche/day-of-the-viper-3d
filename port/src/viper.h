@@ -133,11 +133,13 @@ typedef struct {
                                       5 shuttle, 6 power room, 7 repair room, 8 security room */
     int view_mode;                 /* right monitor: 0 3D view, 1 turbolift floor panel, 2 scrolling text
                                       (communication / terminal), 3 storage keypad, 4 storage cubicles */
-    char text[32][24];             /* scrolling text lines (0x01148) */
+    char text[32][24];             /* text lines of a room (0x01148), without the END mark */
     int text_n, text_fg, text_bg;
+    int text_once;                 /* UPLOADING ... (mission state 3): typed once, the end sequence follows */
+    int text_done;                 /* lines typed so far, over all rounds (ui_text_line) */
     char keypad[6];                /* digits typed on the storage room keypad */
     int lift_sel;                  /* turbolift panel: highlighted floor button 0..4 */
-    float comm_t;                  /* communication text scroll time */
+    float comm_t;                  /* time in the line that is being typed */
     float shot_t, shot_x, shot_y;  /* laser shot (0x0B5E8): time left, aim point -1..1 in the view */
     float blast_t, blast_scale;    /* hit explosion (0x05EAC) */
     float flash_t;                 /* screen flash (mines, 0x0C8A2) */
@@ -155,6 +157,10 @@ typedef struct {
     int door_kind, door_dir;       /* turbolift/shuttle door 0x05490: kind 0 shuttle, 1 lift (-1 none), +1 opens */
     float door_t;
     int hold_arrow;                /* movement button held with the pointer (-1 none, 0..3) */
+    float answer_t;                /* just answered a question: the YES box is the compass box again */
+    int prompt_was;                /* cockpit mode: a new question puts the pointer on YES */
+    char later[5][32];             /* messages shown one after the other (computer room 0x0FB6A) */
+    int later_n; float later_t;
 } Ui;
 
 /* ---- game state ---- */
@@ -287,11 +293,13 @@ void game_room_yes(Game *g, int prompt);          /* a room question answered YE
 int  game_is_lit(const Game *g, int x, int y);
 int  game_has_card(const Game *g, int x, int y);   /* door (x,y): access card in a holding box (0x0B35A) */
 int  game_door_open(const Game *g, int x, int y);  /* drawn open: Viper in it, or near it with the card */
+void game_energy_use(Game *g, int n);               /* 0x0B6FA with its warnings */
 void game_plot(Game *g, int cx, int cy, int r);   /* 0x0AA1C: mark cells as plotted */    /* bit 0x800 = unlit unless PHOTON EMITTER (ON) */
 void game_change_floor(Game *g, int maze, const char *msg);
 int  ui_hotspot_at(const Game *g, int x, int y);   /* index into ui.hs or -1 */
 void ui_click(Game *g, int x, int y, int button);  /* button 1 = left, 3 = right (identify) */
 void ui_release(Game *g);
+void ui_text_start(Game *g, int fg, int bg);       /* communication / terminal room: start typing u->text */
 int  ui_in_view(int x, int y);                     /* point inside the right monitor? */
 void render_view(Game *g, uint32_t *fb);           /* 3D view into the right monitor */
 
@@ -318,7 +326,7 @@ int  snd_render_wav(const char *datadir, const char *path, float seconds, int ef
 void game_sound(Game *g, int id);                 /* records the request (tests) and plays it */
 
 int  game_init(Game *g, const char *datadir);
-int  mission_main(Game *g, const char *datadir, const char *seeds, int with_fights, uint32_t *fb);   /* mission.c, test */
+int  mission_main(Game *g, const char *datadir, const char *seeds, const char *how, uint32_t *fb);   /* mission.c, test */
 void game_load_floor(Game *g, int floor);
 void game_update(Game *g, const Input *in, float dt);
 void render_frame(Game *g, uint32_t *fb);

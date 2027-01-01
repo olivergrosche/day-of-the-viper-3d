@@ -36,13 +36,39 @@ what was found. If you install it with Quiver, Quiver asks for the game folder a
 `Download` or `Documents`, start the app, tap the screen and allow *All files access*. The app finds the files
 and copies them into its own folder once.
 
+## How to play
+
+GAR, a robot gone mad, has taken a base of five buildings with five floors each. You control the combat robot Viper.
+Restart the defense computer of the base and you win.
+
+1. **Find the access cards.** Blue, green, yellow, red, white: each opens the doors of its colour and of the ones before.
+   The blue card lies on the first floor.
+2. **Collect 25 data disks**, one in the terminal room of every floor. Walk in and the Viper takes the disk.
+   Load it by using it. This needs the disk controller, which is broken at the start; a new one lies on floor 4 of building 1.
+3. **Repair the computer interface** in the same way, or with a circuit repair module.
+4. **Shoot GAR** on the last floor of building 5, upload the disks in the computer room next to him, then use a terminal room.
+
+**Good to know**
+* **Use a thing:** click its holding box twice. Gamepad: D-pad to the box, press A twice.
+* **Switch the shield on!** It is off at the start, and from floor 4 on the robots hit hard. Click the button with the blue globe.
+* **Every robot has a hot spot** that takes many times the damage. Aim at it with the mouse; with the trigger, turn until
+  it is in the middle of the view.
+* **Robots stand in your way.** You have to fight them.
+* **Dark floors** need a photon emitter, switched on and in a holding box. The first one lies on floor 1 of building 2.
+* **Storage rooms** open with a code. Use a COMBINATION note and it shows the code.
+* **Communication rooms** show a message, a different one on every floor. They need the communicator chip, which lies on
+  the first floor. The messages tell the story and explain some weapons and traps. You can win without them.
+* **Save often:** disk button, then SAVE.
+
+Every new game places rooms, robots and things anew.
+
 ## Controls
 
 | | Gamepad | Keyboard / mouse |
 |---|---|---|
 | walk, strafe | left stick | W A S D |
 | turn | right stick | Q / E, arrows, or drag with the right mouse button |
-| fire | RT (centre of the view) | Ctrl (centre), or left click on the target with the weapon on |
+| fire | RT (centre of the view, hits the hot spot when it is there) | Ctrl (centre), or left click on the target with the weapon on |
 | use a room | A | Space, or click on the room picture |
 | weapon / scanner / plotter | B / X / Y | click the buttons (F weapon, M plotter) |
 | disk menu, pause | Back, Start | click the disk button, P |
@@ -75,11 +101,10 @@ the C code and most of the documentation were written largely by the AI, directe
 
 ## Status
 
-1.1.3: the game can be won. In all versions up to 1.1.2 it could not: objects inside rooms were invisible and could not be
-taken, and that is where the 25 data disks lie. Since 1.1.3 a test player (`viper3d --missiontest SEED[,SEED...] [fight]`)
-plays the whole mission by the rules, from empty holding boxes to the end sequence. It won all 26 games it played, 8 of them
-with every robot on the floors. Bug reports are welcome (issues). 1.1 added the classic view, 1.1.1 a proper Android launcher
-icon, 1.1.2 the DOS/Amiga switch by touch.
+1.1.4: compared with the original routine by routine, 18 differences in the rules removed, room screens like the original. 1.1.3: the game can be won; up to 1.1.2 the 25
+data disks could not be taken. Three tests guard this now: a test player that plays the whole mission by the rules
+(`viper3d --missiontest SEED[,SEED...] [fight] [3d] [rt] [hints] [save]`), checks for the rules that were wrong (`port/tests/rules.sh`)
+and the real program played with an artificial gamepad (`port/tests/padplay.sh`). Bug reports are welcome (issues).
 
 ## Legal
 

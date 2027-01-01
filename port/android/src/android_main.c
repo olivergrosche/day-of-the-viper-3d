@@ -341,7 +341,7 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev)
         if (t_down && !in_seq) {
             if (t_inview && !t_drag && !t_second && a == AMOTION_EVENT_ACTION_UP) {
                 to_ui(t_x0, t_y0, &ux, &uy);
-                if (u->weapon_on) { tap_fire = 1; tap_x = (int)ux; tap_y = (int)uy; }
+                if (u->weapon_on && !u->paused && u->sel < 0 && !u->view_mode) { tap_fire = 1; tap_x = (int)ux; tap_y = (int)uy; }
                 else { ui_click(g, (int)ux, (int)uy, 1); ui_release(g); }
             } else ui_release(g);
         }
@@ -371,7 +371,7 @@ static void game_frame(float dt)
     Game *g = &game;
     Ui *u = &g->ui;
     if (g->end_state && ((g->end_state < 3 && g->end_t > 2.0f) ||
-                         (g->end_state == 3 && (g->end_t > 8.0f || !u->view_mode)))) {
+                         (g->end_state == 3 && (u->text_done >= u->text_n || !u->view_mode)))) {
         if (seq_init(datadir)) { seq_start(g->end_state); in_seq = 1; snd_music_start(); }
         else new_game();
         return;
@@ -388,7 +388,8 @@ static void game_frame(float dt)
     if (u->pad_nav) ui_cockpit_sticks(g, ax_lx, ax_ly, ax_rx, ax_ry, dt);   /* cockpit mode: sticks select */
     else { in.strafe = ax_lx; in.move = -ax_ly; if (ax_rx) in.turn_rate = ax_rx * 1.4f; }
     if (ax_rt > 0.35f) {
-        if (u->pad_nav && ui_in_view((int)u->ptr_x, (int)u->ptr_y)) { if (g->chip[11] == 1) u->weapon_on = 1; lmb_fire = 2; }
+        if (u->view_mode || u->prompt || u->paused) { }           /* an open panel or a question: nothing to shoot at */
+        else if (u->pad_nav && ui_in_view((int)u->ptr_x, (int)u->ptr_y)) { if (g->chip[11] == 1) u->weapon_on = 1; lmb_fire = 2; }
         else { ui_cockpit_mode(g, 0); centre_fire = 1; }
     } else if (lmb_fire == 2) lmb_fire = 0;
     if (centre_fire) {

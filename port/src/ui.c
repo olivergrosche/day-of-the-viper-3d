@@ -243,6 +243,25 @@ void ui_message(Game *g, const char *text, int colour)
 
 static void msg_ds(Game *g, int ds_off, int colour) { ui_message(g, exe_str(EXE_DS + ds_off), colour); }
 
+/* The text screens type letter by letter on the bottom line; a finished line moves up by 7 rows.
+ * DOS 0x01148: 9 older lines, after END it goes on with the 10th line. Amiga 0x212E2 / 0x2152A: 8 older lines, after
+ * the last line it goes on with the first. One letter takes the delay 0x01DF8(1000), about one 18.2 Hz tick
+ * (Amiga: 3 of its 50 Hz steps, nearly the same). */
+#define TYPE_TICK (1 / 18.2f)
+static int ui_text_line(const Ui *u, int i)                  /* the i-th line typed is line ... of the text */
+{
+    int from = !u->ami && u->text_n > 9 ? 9 : 0;
+    return i < u->text_n ? i : from + (i - u->text_n) % (u->text_n - from);
+}
+void ui_text_start(Game *g, int fg, int bg)
+{
+    Ui *u = &g->ui;
+    ui_message(g, "", 7);                                    /* 0x01B18 clears the message display */
+    u->text_fg = fg; u->text_bg = bg;
+    u->text_done = 0; u->comm_t = 0; u->text_once = g->gar_state == 3 && fg == 0xF;
+    u->view_mode = 2;
+}
+
 void ui_update(Game *g, float dt)
 {
     Ui *u = &g->ui;
@@ -250,6 +269,19 @@ void ui_update(Game *g, float dt)
         u->msg_t += dt;
         while (u->msg_t >= 0.055f && u->msg_step < 5) { u->msg_t -= 0.055f; u->msg_step++; }
     }
+    if (u->answer_t > 0) u->answer_t -= dt;
+    if (u->prompt && !u->prompt_was && u->pad_nav) {        /* gamepad: A must answer at once, the pointer starts on YES */
+        const Hotspot *y = &u->hs[H_HEADING];
+        u->ptr_x = (y->x0 + y->x1) / 2.0f; u->ptr_y = (y->y0 + y->y1) / 2.0f;
+        u->nav_x0 = y->x0; u->nav_y0 = y->y0; u->nav_x1 = y->x1; u->nav_y1 = y->y1;
+    }
+    u->prompt_was = u->prompt;
+    if (u->later_n && (u->later_t -= dt) <= 0) {            /* 0x0FB6A waits after each of them */
+        ui_message(g, u->later[0], 7);
+        memmove(u->later[0], u->later[1], sizeof u->later - sizeof u->later[0]);
+        u->later_n--; u->later_t = 2.2f;
+    }
+    if (u->sel >= H_CUB0 && u->view_mode != 4) u->sel = -1;  /* the cubicles are out of sight */
     if (u->scan_t > 0) u->scan_t -= dt;
     if (u->press_t > 0) u->press_t -= dt;
     if (u->shot_t > 0) u->shot_t -= dt;
@@ -259,7 +291,16 @@ void ui_update(Game *g, float dt)
         u->door_t += dt;
         if (u->door_dir < 0 && u->door_t > 0.25f) u->door_kind = -1;
     }
-    if (u->view_mode == 2) u->comm_t += dt;
+    if (u->view_mode == 2 && !u->paused && u->text_n && !(u->text_once && u->text_done >= u->text_n)) {
+        u->comm_t += dt;                                    /* one letter per timer tick, an empty line takes no time */
+        for (int guard = 0; guard < 64; guard++) {
+            float len = (int)strlen(u->text[ui_text_line(u, u->text_done)]) * TYPE_TICK;
+            if (u->comm_t < len) break;
+            u->comm_t -= len;
+            u->text_done++;
+            if (u->text_once && u->text_done >= u->text_n) { u->comm_t = 0; break; }
+        }
+    }
 }
 
 static void draw_message(Ui *u)
@@ -428,12 +469,7 @@ static int cell_object(Game *g)
     int c = g->maze.cell[y][x], code = (c >> 4) & 0x7F, t = c & 15;
     if (t < 2 || t == 3) return 0;              /* 0x0720C: whatever cell the Viper stands in, the rooms too */
     if (code < 1 || code > 0x51 || code == 0x41) return 0;
-    if (c & 0x800) {
-        int lit = 0;
-        for (int i = 0; i < 10; i++) lit |= g->inv[i] == 0x22;
-        if (!lit) return 0;
-    }
-    return code;
+    return code;                                /* in the dark too: 0x0720C leaves out only the drawing there */
 }
 
 static void line(Ui *u, int x0, int y0, int x1, int y1, int c)     /* only straight lines are used */
@@ -608,7 +644,8 @@ void ui_draw_overlay(Game *g, uint32_t *fb)
 {
     Ui *u = &g->ui;
     /* the object on the Viper's cell, shown in the right monitor at hotspot 53 (f_07192) */
-    int code = cell_object(g);
+    int code = game_is_lit(g, (int)g->pl.x, (int)g->pl.y) ? cell_object(g) : 0;
+    if (u->view_mode >= 1 && u->view_mode <= 3) code = 0;    /* floor buttons, text and keypad are painted over it (0x056E0, 0x0FA5E, 0x055B6) */
     Hotspot *o = H(g, H_OBJECT);
     if (code && ami_icons(u) && code <= 0x51) {     /* Amiga 0x1A224: Objects icon with ObjMask */
         int x0, y0; ami_big(code, &x0, &y0);
@@ -713,6 +750,7 @@ int ui_hotspot_at(const Game *g, int x, int y)
     for (int i = 0; i < u->nhs; i++) {
         const Hotspot *h = &u->hs[i];
         if (x < h->x0 || x > h->x1 || y < h->y0 || y > h->y1 || h->x1 - h->x0 < 2) continue;
+        if (i == 54) continue;                    /* the cell ahead: 0x07E40 never gets there, the monitor is found first */
         /* the left monitor's areas belong to its mode (0x09470 dispatches by mode) */
         if (i >= H_LOAD && i <= H_QUIT && u->lmode != 2) continue;
         if (i == H_RECORDER && u->lmode != 2) continue;
@@ -752,6 +790,7 @@ static void store_floor(Game *g, int code)
 {
     int x = (int)g->pl.x, y = (int)g->pl.y;
     uint16_t c = g->maze.cell[y][x];
+    if (code == 0x22) code = 0x21;                          /* 0x0720C: a lamp on the floor is off */
     g->maze.cell[y][x] = (uint16_t)((c & ~0x7F0) | (code & 0x7F) << 4);
 }
 
@@ -767,6 +806,7 @@ static void object_click(Game *g, int h)
     }
     int src = u->sel;
     u->sel = -1;
+    if (h == src && h >= H_CUB0) return;                    /* 0x0754C: what lies in a storage cubicle can only be moved */
     if (h == src) {                                         /* double click: use */
         int *s = slot_ref(g, src, &cb);
         if (!s || *s <= 0) return;
@@ -791,7 +831,7 @@ void ui_answer(Game *g, int yes)
 {
     Ui *u = &g->ui;
     int p = u->prompt;
-    u->prompt = 0;
+    u->prompt = 0; u->answer_t = 0.6f;
     if ((p == 4 || p == 5) && u->door_kind >= 0) { u->door_dir = -1; u->door_t = 0; }   /* doors close (0x05490 2, 1) */
     if (p == 1) {
         if (!yes) msg_ds(g, 0x6D22, 7);                    /* LOAD ABORTED. */
@@ -855,27 +895,59 @@ static int in_rect(long r, int x, int y)
 }
 
 /* lift buttons: DOS table, or (Amiga style) the Amiga close-up's buttons (0x1EF8C tests x 293-301,
- * y 50 + 11i in its pointer coordinates, which run 9 px right of the screen: the keypad test 0x208C8
- * x 237 + 11c is the DOS key x 228 + 11c, the picture is the same). The keypad keeps the DOS table. */
+ * y 50 + 11i) and keys (0x208C8 tests x 237 + 11c, y 62 + 11r: the DOS keys 9 px further right, 1 px higher) */
 static int ami_closeup(const Ui *u) { return u->ami && u->closeup_ami.px; }
 static void lift_rect(const Ui *u, int i, int r[4])
 {
-    if (ami_closeup(u)) { r[0] = 284; r[1] = 51 + 11 * i; r[2] = 292; r[3] = 59 + 11 * i; return; }
+    if (ami_closeup(u)) { r[0] = 293; r[1] = 50 + 11 * i; r[2] = 301; r[3] = 58 + 11 * i; return; }
     long t = T_LIFTBTN + i * 8;
     r[0] = exe_u16(t); r[1] = exe_u16(t + 2); r[2] = exe_u16(t + 4); r[3] = exe_u16(t + 6);
 }
 static void key_rect(const Ui *u, int i, int r[4])         /* i: '0'..'9' = 0..9, 10 = Enter */
 {
-    (void)u;
     long t = T_KEYS + i * 8;
     r[0] = exe_u16(t); r[1] = exe_u16(t + 2); r[2] = exe_u16(t + 4); r[3] = exe_u16(t + 6);
+    if (ami_closeup(u)) { r[0] += 9; r[2] += 9; r[1]--; r[3]--; }
 }
-/* an Amiga close-up (0x17778: quadrant q of Closeup.gfx, drawn at (176,41) inside the monitor) */
+/* an Amiga close-up (0x17778, 0x177D0: quadrant q of Closeup.gfx). The blit goes to x 176 with both shifts at 8 and
+ * the last word masked to 2 px: columns 0..129 of the picture fill the monitor from x 184 to 313 */
 static void draw_closeup(Ui *u, int q)
 {
     int qx = (q & 1) * 144, qy = (q >> 1) * 76;
     for (int y = 41; y <= 116; y++)
-        for (int x = 184; x <= 313; x++) u->scr[y][x] = u->closeup_ami.px[(qy + y - 41) * 320 + qx + x - 176];
+        for (int x = 184; x <= 313; x++) u->scr[y][x] = u->closeup_ami.px[(qy + y - 41) * 320 + qx + x - 184];
+}
+
+/* text in the Amiga's own small letters (0x20F4A; they stand below the pictures of Closeup.gfx), y = top row */
+static void print_ami(Ui *u, int x, int y, const char *s, int n, int c)
+{
+    for (int i = 0; i < n && s[i]; i++, x += 6) {
+        int ch = (unsigned char)s[i] - 32;
+        if (ch <= 0 || ch > 63) continue;
+        for (int r = 0; r < 6; r++)
+            for (int k = 0; k < 6; k++)
+                if (u->closeup_ami.px[((ch < 32 ? 155 : 163) + r) * 320 + (ch & 31) * 8 + k] != 16) u->scr[y + r][x + k] = (uint8_t)(16 + c);
+    }
+}
+
+/* the text of a communication or terminal room: the line being typed and the older ones above it */
+static void draw_text_screen(Ui *u)
+{
+    if (!u->text_n) return;
+    int ami = ami_closeup(u), typed = (int)(u->comm_t / TYPE_TICK) + 1, old = u->text_done - 1;
+    if (ami && u->text_bg == 9) fill(u, 188, 45, 309, 110, 16 + 9);                     /* terminal 0x21448: the same picture in blue */
+    for (int k = 0; k < (ami ? 8 : 9) && old >= 0; k++) {
+        if (ami && old < k) break;
+        int l = ami ? ui_text_line(u, old - k) : ui_text_line(u, old) - k;
+        if (l < 0) break;
+        if (ami) print_ami(u, 189, 97 - 7 * k, u->text[l], 20, u->text_fg);
+        else print_glyph_line(u, 190, 105 - 7 * k, u->text[l], u->text_fg);
+    }
+    if (old + 1 >= u->text_n && u->text_once) return;
+    char line[24];
+    snprintf(line, sizeof line, "%.*s", typed, u->text[ui_text_line(u, old + 1)]);
+    if (ami) print_ami(u, 189, 104, line, 20, u->text_fg);
+    else print_glyph_line(u, 190, 112, line, u->text_fg);
 }
 
 static void draw_room_panel(Game *g)
@@ -886,16 +958,8 @@ static void draw_room_panel(Game *g)
         static const int quad[4] = { 0, 3, 2, 0 };
         draw_closeup(u, quad[u->view_mode]);
         if (u->view_mode == 1) { int r[4]; lift_rect(u, u->lift_sel, r); frame(u, r[0] - 1, r[1] - 1, r[2] + 1, r[3] + 1, 16 + 12); }
-        if (u->view_mode == 3) print_at(u, 222, 55, u->keypad, 16 + 12, 16);    /* the keypad's display */
-        if (u->view_mode == 2) {                         /* the terminal's green screen: text scrolls up */
-            int lines = u->text_n, total = lines * 7 + 74;
-            int off = (int)(u->comm_t * 14.0f) % (total > 0 ? total : 1);
-            for (int i = 0; i < lines; i++) {
-                int y = 112 + 70 - off + i * 7;
-                if (y < 0x2A + 5 || y > 0x6E) continue;
-                print_glyph_line(u, 190, y, u->text[i], 16);
-            }
-        }
+        if (u->view_mode == 3) print_ami(u, 231, 51, u->keypad, 5, 14);         /* the keypad's display 0x209C0 */
+        if (u->view_mode == 2) draw_text_screen(u);
         return;
     }
     fill(u, 0xB8, 0x29, 0x139, 0x74, 0);                  /* black frame */
@@ -914,7 +978,7 @@ static void draw_room_panel(Game *g)
         for (int y = 118; y <= 188; y++)
             for (int x = 0; x <= 71; x++)
                 if (rs->px && x < rs->w && y < rs->h) u->scr[44 + y - 118][208 + x] = rs->px[y * rs->w + x];
-        print_at(u, 222, 56, u->keypad, 15, 0);           /* typed digits in the keypad display (approx.) */
+        print_at(u, 228, 55, u->keypad, 0xD, 0);          /* typed digits 0x0F869 */
     } else if (u->view_mode == 4) {                      /* storage cubicles: room picture doubled */
         const Image *rt = game_room_tex(g, 9);
         for (int y = 0; y < 76; y++)
@@ -931,15 +995,9 @@ static void draw_room_panel(Game *g)
             }
             if (u->sel == H_CUB0 + i) frame(u, x0, y0, x1, y1, 0xB);
         }
-    } else if (u->view_mode == 2) {                      /* communication / terminal text scrolls up */
+    } else if (u->view_mode == 2) {                      /* communication / terminal text */
         fill(u, 0xB9, 0x2A, 0x138, 0x73, u->text_bg);
-        int lines = u->text_n, total = lines * 7 + 74;
-        int off = (int)(u->comm_t * 14.0f) % (total > 0 ? total : 1);
-        for (int i = 0; i < lines; i++) {
-            int y = 112 + 70 - off + i * 7;
-            if (y < 0x2A + 5 || y > 0x73 - 1) continue;
-            print_glyph_line(u, 190, y, u->text[i], u->text_fg);
-        }
+        draw_text_screen(u);
     }
 }
 
@@ -971,7 +1029,7 @@ void ui_pad_nav(Game *g, int dx, int dy)
             int cx = (h->x0 + h->x1) / 2, cy = (h->y0 + h->y1) / 2;
             if (h->x1 - h->x0 < 2 || ui_hotspot_at(g, cx, cy) != i) continue;   /* hidden in this mode */
             if (i == H_LMON || i == H_PLOTDISP || i == 54) continue;             /* display areas */
-            if (i == H_OBJECT && !cell_object(g)) continue;                      /* empty floor window */
+            if (i == H_OBJECT && !cell_object(g) && u->sel < 0) continue;        /* empty floor window: only to put the chosen thing down */
             if (u->view_mode == 4 && i == H_RMON) continue;
             ADD_RECT(h->x0, h->y0, h->x1, h->y1);
         }
@@ -1048,6 +1106,7 @@ void ui_click(Game *g, int x, int y, int button)
 {
     Ui *u = &g->ui;
     int h = ui_hotspot_at(g, x, y);
+    if (u->paused) { u->paused = 0; return; }               /* 0x0831E: PRESS MOUSE BUTTON TO CONTINUE, whatever it points at */
     if (u->prompt) {                                        /* YES/NO boxes */
         if (h == H_HEADING) ui_answer(g, 1);
         else if (h == H_COORDS) ui_answer(g, 0);
@@ -1153,17 +1212,23 @@ void ui_click(Game *g, int x, int y, int button)
     case H_SCANNER:                                         /* 0x08AA0: scanner module + plotter on */
         if (chip_ok(g, 12) && u->lmode == 1) {
             game_plot(g, (int)g->pl.x, (int)g->pl.y, 5);
-            g->pl.energy -= 2;
-            if (g->pl.energy < 0) g->pl.energy = 0;
             u->scan_t = 0.4f;
             game_asound(g, 0x23);                           /* Amiga 0x19992 */
             msg_ds(g, 0x6C74, 7);                           /* AREA SCANNED */
+            game_energy_use(g, 2);
         }
         break;
+    case H_ENERGY: case H_DAMAGE: {                         /* 0x0B876, 0x0B8E6: LEVEL AT n % */
+        char t[40]; int v = (int)(h == H_ENERGY ? g->pl.energy : g->pl.damage);
+        snprintf(t, sizeof t, "%s%d%s", exe_str(EXE_DS + (h == H_ENERGY ? 0x6F17 : 0x6F2A)), v * 100 / GAUGE_MAX, exe_str(EXE_DS + (h == H_ENERGY ? 0x6F28 : 0x6F3B)));
+        ui_message(g, t, 7);
+        break;
+    }
     case H_DISK: set_lmode(g, 2); game_asound(g, 0x13); break;           /* Amiga 0x21BC2 */
     case H_CIRCUIT: set_lmode(g, 3); game_asound(g, 0x13); break;
     case H_BLDG: g->style_req = 1; break;                   /* port: DOS/Amiga style (the only way by touch) */
     case H_HEADING:                                         /* port 1.1: classic view on/off */
+        if (u->answer_t > 0) break;                         /* YES clicked twice */
         game_set_classic(g, !g->classic);
         g->classic_changed = 1;
         ui_message(g, g->classic ? "CLASSIC VIEW: STEPS AND ORIGINAL PICTURES" : "3D VIEW", 7);

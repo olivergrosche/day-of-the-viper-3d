@@ -1,8 +1,10 @@
-/* --missiontest SEED[,SEED...] [fight]: a player that starts with empty boxes and has to win the game by its rules.
+/* --missiontest SEED[,SEED...] [fight] [3d] [rt] [save]: a player that starts with empty boxes and has to win the game by its rules.
  * It walks cell by cell (classic view input), opens doors only with the card it found, picks up what it walks over,
  * installs and uses things by clicking the holding boxes, rides the turbolifts and shuttles through their questions,
  * loads all 25 disks, shoots Gar, uploads and reboots. Without "fight" the other robots are taken off the floors, so
  * the test is about the mission (can everything be reached and used?), not about luck in a fight.
+ * 3d = walks freely in the 3D view instead of cell by cell; rt = shoots only at the centre of the view, like the trigger
+ * of a gamepad; hints = reads the message in the communication room of every floor to its end; slow = like somebody new to it: late, inaccurate, without the shield; save = saves, starts the program anew and loads, every 400 steps.
  * Made after 1.1.2, where nobody had noticed that the disks could not be taken at all. */
 #include "viper.h"
 #include <math.h>
@@ -10,7 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static uint32_t *B_fb; static int B_fight, B_steps, B_kills, B_log;
+static uint32_t *B_fb; static int B_slow, B_free, B_centre, B_save, B_saves; static char B_dir[512], B_how[80]; static int B_fight, B_steps, B_kills, B_log, B_hints, B_read[NUM_FLOORS];
 enum { BOX0 = 17, FLOOR_OBJ = 53 };
 static const int DX[5] = { 0, 0, 1, 0, -1 }, DY[5] = { 0, -1, 0, 1, 0 };
 #define CELLC(x, y) (g->maze.cell[y][x])
@@ -96,7 +98,7 @@ static int wanted(const Game *g, int c)
 static int is_trap(const Game *g, int x, int y)
 {
     static const int chip[6] = { 0, 1, 2, 3, 4, 7 }; int c = THING(x, y);
-    return TYPE(x, y) == 2 && c >= 0x3B && c <= 0x40 && g->chip[chip[c - 0x3B]] != 1;
+    return TYPE(x, y) >= 2 && TYPE(x, y) != 3 && c >= 0x3B && c <= 0x40 && g->chip[chip[c - 0x3B]] != 1;
 }
 /* next cell on the way to the nearest goal: kind 0 = a wanted thing, else the cell type; returns steps, 0 here, -1 none */
 static uint8_t B_skip[NUM_FLOORS][MAZE_H][MAZE_W];
@@ -124,8 +126,13 @@ static int way(const Game *g, int kind, int traps, int *nx, int *ny, int *gx, in
     }
     return -1;
 }
+static float turn_to(float a, float want) { float d = want - a; while (d > 3.14159265f) d -= 6.2831853f; while (d < -3.14159265f) d += 6.2831853f; return d; }
 static void face(Game *g, int h)
 {
+    if (B_free) {
+        for (int i = 0; i < 200; i++) { float d = turn_to(g->pl.a, (h - 2) * 1.5707963f); Input in = {0}; if (fabsf(d) < 0.02f) return; in.turn_rate = d > 0.05f ? 1.4f : d < -0.05f ? -1.4f : 0; if (!in.turn_rate) in.turn = d; game_update(g, &in, 1.0f / 60); }
+        return;
+    }
     for (int i = 0; i < 4 && ui_heading(g) != h; i++) { Input in = {0}; in.turn_rate = (h - ui_heading(g) + 4) % 4 == 3 ? -1.0f : 1.0f; tick(g, &in, 2); }
 }
 static int robot_near(const Game *g, int *h)
@@ -142,20 +149,31 @@ static void fight(Game *g)
         g->ui.weapon_on = 1; g->ui.view_mode = 0; render_frame(g, B_fb);
         int s = -1; for (int k = 0; k < g->spr_n; k++) if (g->spr[k].robot == i) s = k;
         Input in = {0};
-        if (s >= 0 && g->spr[s].frame >= 2 && g->pl.weapon_temp <= 21) {
+        if (B_centre && s >= 0) {                                   /* turn until the middle of the robot is in the middle of the view, then the trigger */
+            long T = EXE_FAR + 0x112A + g->robots[i].type * 32 + 20 + 4 * (g->spr[s].frame >= 2 ? g->spr[s].frame - 2 : 0);
+            float bx = ((exe_u16(T) & 255) + (exe_u16(T + 2) & 255)) / 2.0f + 0.5f, at = (g->spr[s].x0 + bx * (g->spr[s].x1 - g->spr[s].x0) / 32) / (VIEW_W * UI_SCALE) * 2 - 1;
+            for (int k = 0; k < 20 && fabsf(at) > 0.03f && B_free; k++) {
+                Input tr = {0}; tr.turn = at * 0.35f; game_update(g, &tr, 1.0f / 60); render_frame(g, B_fb); int q = -1; for (int z = 0; z < g->spr_n; z++) if (g->spr[z].robot == i) q = z; if (q < 0) break;
+                at = (g->spr[q].x0 + bx * (g->spr[q].x1 - g->spr[q].x0) / 32) / (VIEW_W * UI_SCALE) * 2 - 1;
+            }
+            if (B_slow) { Input tr = {0}; tr.turn = (rand() % 200 - 100) * 0.0012f; game_update(g, &tr, 1.0f / 60); render_frame(g, B_fb); }
+            if (g->pl.weapon_temp <= 21) in.fire = in.aim_set = in.aim_free_y = 1;
+        }
+        else if (s >= 0 && g->spr[s].frame >= 2 && g->pl.weapon_temp <= 21) {
             long T = EXE_FAR + 0x112A + g->robots[i].type * 32 + 8 + 4 * (g->spr[s].frame - 2);
             float hx = ((exe_u16(T) & 255) + (exe_u16(T + 2) & 255)) / 2.0f + 0.5f, hy = ((exe_u16(T + 1) & 255) + (exe_u16(T + 3) & 255)) / 2.0f + 0.5f;
             in.fire = in.aim_set = 1;
             in.aim_x = (g->spr[s].x0 + hx * (g->spr[s].x1 - g->spr[s].x0) / 32) / (VIEW_W * UI_SCALE) * 2 - 1;
             in.aim_y = (g->spr[s].y0 + hy * (g->spr[s].y1 - g->spr[s].y0) / 34) / (VIEW_H * UI_SCALE) * 2 - 1;
         }
-        tick(g, &in, 20);
+        tick(g, &in, B_slow ? 40 : 20);
         if (!g->robots[i].alive) B_kills++;
-        if (g->pl.damage > 20 || g->pl.energy < 85) tidy(g);
+        if (B_slow ? g->pl.damage > 65 || g->pl.energy < 45 : g->pl.damage > 20 || g->pl.energy < 85) tidy(g);
     }
     g->ui.weapon_on = 0;
 }
 static void clear_robots(Game *g) { if (!B_fight) for (int i = 0; i < MAX_ROBOTS; i++) if (g->robots[i].type != 8) g->robots[i].alive = 0; }
+static int cells_differ(const Game *a, const Game *b) { for (int y = 0; y < MAZE_H; y++) for (int x = 0; x < MAZE_W; x++) if ((a->maze.cell[y][x] ^ b->maze.cell[y][x]) & 0x8FFF) return 1; return 0; }   /* without the robots' bits */
 /* one step to a neighbour cell; 0 = it did not work */
 static int step_to(Game *g, int x, int y)
 {
@@ -163,7 +181,25 @@ static int step_to(Game *g, int x, int y)
     if (g->end_state) return 0;
     for (h = 1; h <= 4; h++) if (px(g) + DX[h] == x && py(g) + DY[h] == y) break;
     if (h > 4) return 0;
-    face(g, h); int ox = px(g), oy = py(g); Input in = {0}; in.move = 1; tick(g, &in, 2); tick(g, NULL, 14); B_steps++; tidy(g);
+    int ox = px(g), oy = py(g);
+    if (B_free) {                                                   /* the left stick forward, the right one steering, as people do */
+        for (int i = 0; i < 400 && !g->end_state; i++) {
+            float dx = x + 0.5f - g->pl.x, dy = y + 0.5f - g->pl.y; if (dx * dx + dy * dy < 0.03f) break;
+            float d = turn_to(g->pl.a, atan2f(dy, dx)); Input in = {0}; in.turn_rate = d > 0.1f ? 1.4f : d < -0.1f ? -1.4f : d * 10; in.move = fabsf(d) < 0.6f ? 1 : 0;
+            int k; if ((i & 7) == 0 && robot_near(g, &k) >= 0) { fight(g); continue; }
+            game_update(g, &in, 1.0f / 60); for (int w = 0; g->gyro_phase && w < 2000; w++) { static const Input none; game_update(g, &none, 1.0f / 60); }
+            if (abs(px(g) - ox) + abs(py(g) - oy) > 1) break;        /* teleported */
+        }
+        B_steps++; tidy(g);
+    } else {
+    face(g, h); Input in = {0}; in.move = 1; tick(g, &in, 2); tick(g, NULL, 14); B_steps++; tidy(g);
+    }
+    if (B_save && B_steps % 400 == 0 && !g->end_state) {             /* save, start the program anew, load, go on */
+        static Game *old; if (!old) old = malloc(sizeof *old);
+        memcpy(old, g, sizeof *g); int ok = game_save(g); memset(g, 0, sizeof *g); game_init(g, B_dir); snprintf(g->savepath, sizeof g->savepath, "%s", old->savepath); ok &= game_load(g); game_set_classic(g, !B_free); B_saves++;
+        if (!ok || memcmp(old->inv, g->inv, sizeof g->inv) || memcmp(old->hdd, g->hdd, sizeof g->hdd) || memcmp(old->chip, g->chip, sizeof g->chip) || old->floor != g->floor || cells_differ(old, g) || (int)old->pl.x != (int)g->pl.x || (int)old->pl.energy != (int)g->pl.energy)
+            { printf("  SAVE FAILED at step %d: written and read %d, boxes %s, cells %s\n", B_steps, ok, memcmp(old->inv, g->inv, sizeof g->inv) ? "differ" : "same", cells_differ(old, g) ? "differ" : "same"); }
+    }
     return px(g) != ox || py(g) != oy;
 }
 static int go(Game *g, int kind)
@@ -194,13 +230,23 @@ static int travel(Game *g, int to)
     }
     return g->floor == to;
 }
+/* reads this floor's message like a player: walks there, uses the room, waits until the last line is typed */
+static void read_hint(Game *g)
+{
+    if (!B_hints || B_read[g->floor] || g->chip[5] != 1 || !go(g, 12)) return;
+    for (int k = 0; k < 4 && !g->ui.view_mode; k++) { game_room_activate(g); if (!g->ui.view_mode) face(g, ui_heading(g) % 4 + 1); }
+    if (g->ui.view_mode != 2) { if (B_log) fprintf(stderr, "      floor %d: no text, %s\n", g->floor, g->ui.msg); return; }
+    int f = g->floor, t = 0; while (g->ui.view_mode == 2 && g->ui.text_done < g->ui.text_n && t++ < 60 * 60) tick(g, NULL, 1);
+    B_read[f] = g->ui.view_mode == 2 && g->ui.text_n > 5 && g->ui.text_done >= g->ui.text_n && !strncmp(g->ui.text[0], "TO: ", 4);
+    g->ui.view_mode = 0;
+}
 static int floor_disk(const Game *g, int f) { const Maze *m = f == g->floor ? &g->maze : &g->saved_maze[f]; if (!g->visited[f]) return 1; for (int y = 0; y < MAZE_H; y++) for (int x = 0; x < MAZE_W; x++) { int c = m->cell[y][x]; if ((c & 15) == 8 && (c >> 4 & 0x7F) == 6 + f / 5) return 1; } return 0; }
 
 static int one_mission(Game *g, unsigned seed, const char *datadir)
 {
     static char env[32]; snprintf(env, sizeof env, "VIPER_SEED=%u", seed); putenv(env);
     memset(g, 0, sizeof *g); if (!game_init(g, datadir)) return 0;
-    memset(B_skip, 0, sizeof B_skip); B_steps = B_kills = 0; game_set_classic(g, 1); g->shield_on = B_fight; clear_robots(g);
+    memset(B_skip, 0, sizeof B_skip); memset(B_read, 0, sizeof B_read); B_steps = B_kills = 0; game_set_classic(g, !B_free); g->shield_on = B_fight && (!B_slow || strstr(B_how, "shield")); B_saves = 0; { const char *tmp = getenv("TEMP"); snprintf(g->savepath, sizeof g->savepath, "%s/viper_mission_%u_%d%d%d.sav", tmp ? tmp : ".", seed, B_fight, B_free, B_centre); } clear_robots(g);
     int stuck = 0;
     for (int pass = 0; pass < 8 && !g->end_state && !(disks(g) == 25 && g->chip[6] == 1); pass++) {
         memset(B_skip, 0, sizeof B_skip);
@@ -209,6 +255,7 @@ static int one_mission(Game *g, unsigned seed, const char *datadir)
             int f = pass % 2 ? 24 - k : k; if (pass && !floor_disk(g, f) && g->chip[10] == 1 && g->chip[6] == 1) continue;
             if (!travel(g, f)) { if (B_log) fprintf(stderr, "    no way from floor %d to %d (card %d)\n", g->floor, f, card(g)); continue; }
             while (!g->end_state && go(g, 0)) { }
+            read_hint(g);
             if (B_log) fprintf(stderr, "    pass %d floor %2d: card %d, disks %2d, controller %d, interface %d, energy %.0f, damage %.0f, steps %d\n", pass, f, card(g), disks(g), g->chip[10], g->chip[6], g->pl.energy, g->pl.damage, B_steps);
         }
         if (disks(g) * 100 + card(g) * 10 + (g->chip[10] == 1) + (g->chip[6] == 1) == before && ++stuck > 1) break;
@@ -230,13 +277,15 @@ static int one_mission(Game *g, unsigned seed, const char *datadir)
         if (g->gar_state & 1 && go(g, 10)) ask(g, 9);
         if (g->gar_state == 3 && go(g, 8)) for (int k = 0; k < 4 && !g->end_state; k++) { game_room_activate(g); face(g, ui_heading(g) % 4 + 1); }
     }
-    printf("seed %5u: %s  disks %2d/25, card %d, controller %d, interface %d, Gar %s, mission state %d, end %d, %d steps, %d robots shot, energy %.0f, damage %.0f, floor %d\n", seed, g->end_state == 3 ? "WON " : "LOST",
-           disks(g), card(g), g->chip[10], g->chip[6], g->gar_state & 1 ? "dead" : "alive", g->gar_state, g->end_state, B_steps, B_kills, g->pl.energy, g->pl.damage, g->floor);
-    return g->end_state == 3;
+    if (B_save) remove(g->savepath);
+    printf("seed %5u: %s  %d saves, disks %2d/25, card %d, controller %d, interface %d, Gar %s, mission state %d, end %d, %d steps, %d robots shot, energy %.0f, damage %.0f, floor %d\n", seed, g->end_state == 3 ? "WON " : "LOST",
+           B_saves, disks(g), card(g), g->chip[10], g->chip[6], g->gar_state & 1 ? "dead" : "alive", g->gar_state, g->end_state, B_steps, B_kills, g->pl.energy, g->pl.damage, g->floor);
+    int hints = 0; for (int f = 0; f < NUM_FLOORS; f++) hints += B_read[f]; if (B_hints) printf("            messages read on %d of %d floors\n", hints, NUM_FLOORS);
+    return g->end_state == 3 && (!B_hints || hints == NUM_FLOORS);
 }
-int mission_main(Game *g, const char *datadir, const char *seeds, int with_fights, uint32_t *fb)
+int mission_main(Game *g, const char *datadir, const char *seeds, const char *how, uint32_t *fb)
 {
-    char dir[512]; snprintf(dir, sizeof dir, "%s", datadir); B_fb = fb; B_fight = with_fights; B_log = getenv("VIPER_LOG") != NULL; int n = 0, won = 0;
+    char dir[512]; snprintf(dir, sizeof dir, "%s", datadir); snprintf(B_dir, sizeof B_dir, "%s", datadir); snprintf(B_how, sizeof B_how, "%s", how); B_fb = fb; B_fight = strstr(how, "fight") != NULL; B_free = strstr(how, "3d") != NULL; B_centre = strstr(how, "rt") != NULL; B_save = strstr(how, "save") != NULL; B_slow = strstr(how, "slow") != NULL; B_hints = strstr(how, "hints") != NULL; B_log = getenv("VIPER_LOG") != NULL; int n = 0, won = 0;
     for (const char *s = seeds; *s;) { char *e; unsigned seed = (unsigned)strtoul(s, &e, 0); if (e == s) break; n++; won += one_mission(g, seed, dir); s = *e == ',' ? e + 1 : e; }
     printf("mission test: %d of %d won, %d failures\n", won, n, n - won); return n && won == n ? 1 : -1;
 }

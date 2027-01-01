@@ -13,6 +13,8 @@ static void store_robots(Game *g);
 static void energy_use(Game *g, int n);
 static void energy_add(Game *g, int n);
 static int kill_robots_in(Game *g, int x0, int y0, int x1, int y1);
+static void robot_destroyed(Game *g, int i);
+static int box_with(const Game *g, int code);
 static int robot_at(const Game *g, int x, int y);
 static void hull_damage(Game *g, int n);
 static int cell_type(const Game *g, int x, int y);
@@ -263,10 +265,8 @@ int game_use_item(Game *g, int code)
         static const int dx[5] = { 0, 0, 1, 0, -1 }, dy[5] = { 0, -1, 0, 1, 0 };
         int h = ui_heading(g), i = robot_at(g, px + dx[h], py + dy[h]);
         game_asound(g, 0x05);                           /* Amiga 0x1C0CA */
-        if (i >= 0) {
-            g->robots[i].hp -= 100;
-            if (g->robots[i].hp <= 0) kill_robots_in(g, px + dx[h], py + dy[h], px + dx[h], py + dy[h]);
-        }
+        if (i >= 0 && (g->robots[i].hp -= 100) <= 0) robot_destroyed(g, i);      /* Gar too */
+        else { spawn_fx(g, px + dx[h] * 0.7f + 0.5f, py + dy[h] * 0.7f + 0.5f); game_sound(g, SND_BLAST); }   /* 0x05EE6 */
         return 0;
     }
     case 0x21:                                          /* PHOTON EMITTER (OFF) 0x0DDF2: switch on */
@@ -296,9 +296,15 @@ int game_use_item(Game *g, int code)
     case 0x25:                                          /* STORAGE BOX 0x0C5DA: a random item */
         game_asound(g, 0x22); game_asound(g, -0x23);    /* Amiga 0x1C234 */
         return exe_u16(EXE_FAR + 0x36 + game_random(g->floor + 2) * 2);
-    case 0x29:                                          /* LOCKED BOX: needs the key */
+    case 0x29:                                          /* LOCKED BOX 0x0E31A: needs the key */
+        ui_message(g, exe_str(EXE_DS + (box_with(g, 0x2A) >= 0 ? 0x75FD : 0x7611)), 0xD);
         return code;
-    case 0x2A:                                          /* KEY 0x0E34C: opens a locked box in a holding box */
+    case 0x2A:                                          /* KEY 0x0E34C: opens a locked box, the one on the floor first */
+        if (((g->maze.cell[py][px] >> 4) & 0x7F) == 0x29) {
+            g->maze.cell[py][px] = (uint16_t)((g->maze.cell[py][px] & ~0x7F0) | (exe_u16(EXE_FAR + 0x6E + game_random(g->fl.building * 3) * 2) & 0x7F) << 4);
+            game_asound(g, 0x22); game_asound(g, -0x25);
+            return 0;
+        }
         for (int i = 0; i < 10; i++)
             if (g->inv[i] == 0x29) {
                 g->inv[i] = exe_u16(EXE_FAR + 0x6E + game_random(g->fl.building * 3) * 2);
@@ -383,7 +389,6 @@ int game_use_item(Game *g, int code)
         return code;
     case 0x32:                                          /* TRANSPORT BEACON ACTIVATOR 0x0E9B4 */
         if (!g->fl.beacon_x) { ui_message(g, exe_str(EXE_DS + 0x76FD), 0xD); return code; }
-        if (game_room_type(g)) return code;              /* no teleport out of rooms */
         g->pl.x = g->fl.beacon_x + 0.5f; g->pl.y = g->fl.beacon_y + 0.5f;
         g->pl.a = (g->fl.beacon_dir - 2) * 1.5707963f;
         game_asound(g, 0x18);                           /* Amiga 0x1CAE4 */
@@ -562,7 +567,7 @@ void game_load_floor(Game *g, int floor)
         }
         fclose(mf);
     }
-    g->ui.view_mode = 0;
+    g->ui.view_mode = 0; g->ui.sel = -1;
 
     /* player: where it was last on this floor (new floor: the script's start = the turbolift),
      * heading 1 N, 2 E, 3 S, 4 W */
@@ -636,13 +641,25 @@ static int player_blocked(Game *g, float x, float y, float r, int *denied)
     return !player_may_enter(g, (int)x, (int)y, fx, fy, denied);
 }
 
+/* 0x0813E / 0x081A4: a robot the Viper can see stands in the way and has to be fought. In the dark, and when the Viper
+ * comes out of a door, it is pushed aside instead (push_robot) */
+static int robot_blocks(const Game *g, int x, int y)
+{
+    return robot_at(g, x, y) >= 0 && game_is_lit(g, x, y) && cell_type(g, (int)g->pl.x, (int)g->pl.y) != 3;
+}
+static int robot_in_way(const Game *g, float x, float y)
+{
+    int cx = (int)x, cy = (int)y;
+    return (cx != (int)g->pl.x || cy != (int)g->pl.y) && robot_blocks(g, cx, cy);
+}
+
 static void move_player(Game *g, float mx, float my)
 {
     Player *pl = &g->pl;
     int denied = 0;
     float ox = pl->x, oy = pl->y;
-    if (!player_blocked(g, pl->x + mx, pl->y, PL_RADIUS, &denied)) pl->x += mx;
-    if (!player_blocked(g, pl->x, pl->y + my, PL_RADIUS, &denied)) pl->y += my;
+    if (!player_blocked(g, pl->x + mx, pl->y, PL_RADIUS, &denied) && !robot_in_way(g, pl->x + mx, pl->y)) pl->x += mx;
+    if (!player_blocked(g, pl->x, pl->y + my, PL_RADIUS, &denied) && !robot_in_way(g, pl->x, pl->y + my)) pl->y += my;
     if ((mx || my) && pl->x == ox && pl->y == oy && !denied) {   /* bump into a wall 0x0C024 (40 Hz) */
         if (!g->bumping) game_sound(g, SND_BUMP);
         g->bumping = 1;
@@ -745,6 +762,7 @@ void game_room_activate(Game *g)
     Ui *u = &g->ui;
     int t = game_room_type(g);
     if (!t) return;
+    if (u->view_mode == 2) { u->view_mode = 0; return; }     /* Space ends the text, as in the original (0x0179E) */
     int lit = game_is_lit(g, (int)g->pl.x, (int)g->pl.y);
     switch (t) {
     case 4:                                                  /* shuttle 0x0F0C6 */
@@ -775,18 +793,16 @@ void game_room_activate(Game *g)
         if (g->chip[5] != 1) { ui_message(g, exe_str(EXE_DS + 0x7A45), 0xD); break; }
         if (!facing_back_wall(g) || !lit) break;
         u->text_n = 0;
-        for (int i = 0; i < g->floor_msg_n && i < 32; i++)
+        for (int i = 0; i < g->floor_msg_n && i < 32 && strcmp(g->floor_msg[i], "END"); i++)
             snprintf(u->text[u->text_n++], sizeof u->text[0], "%s", g->floor_msg[i]);
-        u->text_fg = 0xB; u->text_bg = 10;
-        u->view_mode = 2; u->comm_t = 0;
+        ui_text_start(g, 0xB, 10);
         break;
     case 13: case 14: case 15:                               /* vacant 0x0FB22.. */
         ui_message(g, exe_str(EXE_DS + 0x7A62), 7);
         break;
     case 9:                                                  /* storage room 0x0F692 */
-        if (!facing_back_wall(g) || !lit) break;
-        if (!g->storage_open[g->floor]) { u->view_mode = 3; u->keypad[0] = 0; }   /* keypad 0x055B6 */
-        else u->view_mode = 4;                                                     /* the 6 cubicles */
+        if (!g->storage_open[g->floor]) { u->view_mode = 3; u->keypad[0] = 0; }   /* keypad 0x055B6, from any side and in the dark */
+        else if (facing_back_wall(g)) u->view_mode = 4;                            /* the 6 cubicles */
         break;
     case 8:                                                  /* terminal room 0x0F4F6: text by DS:0xA662 */
         if (!facing_back_wall(g) || !lit) break;
@@ -801,8 +817,7 @@ void game_room_activate(Game *g)
                 if (!strcmp(line, "END")) break;
                 snprintf(u->text[u->text_n++], sizeof u->text[0], "%s", line);
             }
-            u->text_fg = 0xF; u->text_bg = 9;
-            u->view_mode = 2; u->comm_t = 0;
+            ui_text_start(g, 0xF, 9);
             if (g->gar_state == 3) g->end_state = 3;         /* DAT_9AC4 = 3: the end sequence follows */
         }
         break;
@@ -850,7 +865,8 @@ void game_room_yes(Game *g, int prompt)
         int n = 0;
         for (int i = 0; i < MAX_ROBOTS; i++)
             if (g->robots[i].alive && g->robots[i].type != 8) { g->robots[i].alive = 0; n++; }
-        if (g->pending_slot >= 17 && g->pending_slot < 27) g->inv[g->pending_slot - 17] = 0;
+        if (n && g->pending_slot >= 17 && g->pending_slot < 27) g->inv[g->pending_slot - 17] = 0;        /* 0x0C8E2: kept when nobody is there */
+        if (n && g->pending_slot == 53) g->maze.cell[(int)g->pl.y][(int)g->pl.x] &= (uint16_t)~0x7F0;
         g->fl.robots_left -= n;
         if (g->fl.robots_left < 0) g->fl.robots_left = 0;
         g->engaged = -1;
@@ -879,7 +895,8 @@ void game_room_yes(Game *g, int prompt)
                 if (g->hdd[i] == 5) { full++; continue; }
                 char t[48];
                 snprintf(t, sizeof t, "MISSING %d DISK(S) FROM BLDG %d", 5 - g->hdd[i], i + 1);
-                ui_message(g, t, 7);
+                if (!g->ui.later_n && g->ui.later_t <= 0) { ui_message(g, t, 7); g->ui.later_t = 2.2f; }
+                else if (g->ui.later_n < 5) snprintf(g->ui.later[g->ui.later_n++], sizeof g->ui.later[0], "%.31s", t);
             }
             if (full == 5) {
                 g->gar_state += 2; ui_message(g, exe_str(EXE_DS + 0x1312), 7);                   /* UPLOADING SYSTEM */
@@ -889,9 +906,9 @@ void game_room_yes(Game *g, int prompt)
         break;
     case 8: {                                                /* security room: all intruders gone */
         int b = box_with(g, 0x34), n = 0;
-        if (b >= 0) g->inv[b] = 0;                           /* one time use */
         for (int i = 0; i < MAX_ROBOTS; i++)
             if (g->robots[i].alive && g->robots[i].type != 8) { g->robots[i].alive = 0; n++; }
+        if (n && b >= 0) g->inv[b] = 0;                      /* one time use, kept when nobody is there (0x0C8E2) */
         g->fl.robots_left -= n;
         if (g->fl.robots_left < 0) g->fl.robots_left = 0;
         g->engaged = -1;
@@ -969,6 +986,17 @@ static void energy_add(Game *g, int n)                  /* 0x0B7B0 */
 }
 
 /* robots destroyed by bombs etc. (Gar excepted): count */
+/* 0x0B670: explosion sound + BLAST frames; Gar's end is the first half of the mission */
+static void robot_destroyed(Game *g, int i)
+{
+    Robot *r = &g->robots[i];
+    r->alive = 0;
+    spawn_fx(g, r->x, r->y);
+    game_sound(g, SND_BLAST);
+    if (r->type == 8) g->gar_state++;
+    if (--g->fl.robots_left < 0) g->fl.robots_left = 0;
+    if (g->engaged == i) g->engaged = -1;
+}
 static int kill_robots_in(Game *g, int x0, int y0, int x1, int y1)
 {
     int n = 0;
@@ -1053,6 +1081,8 @@ static void trap(Game *g, int code)
             int i = game_random(13);
             if (g->chip[i] != 1) continue;
             g->chip[i] = 2;
+            if (i == 8) g->shield_on = 0;                 /* 0x0C210: shield element, plotter module */
+            if (i == 9 && g->ui.lmode == 1) g->ui.lmode = 0;
             char t[48];                                   /* chip names 1775:06D0 + 10i + 8 */
             snprintf(t, sizeof t, "%s DAMAGED", exe_str(EXE_DS + exe_u16(EXE_FAR + 0x6D0 + i * 10 + 8)));
             ui_message(g, t, 7);
@@ -1073,6 +1103,7 @@ static void trap(Game *g, int code)
 }
 
 /* hull damage 0x0BA32 (at least 1) */
+void game_energy_use(Game *g, int n) { energy_use(g, n); }
 static void hull_damage(Game *g, int n)
 {
     if (n < 1) n = 1;
@@ -1245,12 +1276,12 @@ static void fire(Game *g, const Input *in)
             cy = g->spr[i].fy + g->spr[i].fh * 0.5f;
             if (g->spr[i].frame >= 2) {
                 int k = g->spr[i].frame - 2, t = r->type, px = (int)cx - (24 + 32 * k);
-                /* the body first: the hot spot stays a matter of aiming (free pointer / mouse), as in the
-                 * original ("only trial and error"); only where the column misses the body, the hot spot */
-                if (px >= rbyte(t, 20 + 4 * k) && px <= rbyte(t, 22 + 4 * k) && rbyte(t, 22 + 4 * k))
-                    cy = (rbyte(t, 21 + 4 * k) + rbyte(t, 23 + 4 * k)) * 0.5f;
-                else if (px >= rbyte(t, 8 + 4 * k) && px <= rbyte(t, 10 + 4 * k) && rbyte(t, 10 + 4 * k))
+                /* the hot spot where the column passes it, else the body. Up to 1.1.3 the body came first: 5 points
+                 * a shot against 125 and more, nobody could get past floor 4 with the trigger alone */
+                if (px >= rbyte(t, 8 + 4 * k) && px <= rbyte(t, 10 + 4 * k) && rbyte(t, 10 + 4 * k))
                     cy = (rbyte(t, 9 + 4 * k) + rbyte(t, 11 + 4 * k)) * 0.5f;
+                else if (px >= rbyte(t, 20 + 4 * k) && px <= rbyte(t, 22 + 4 * k) && rbyte(t, 22 + 4 * k))
+                    cy = (rbyte(t, 21 + 4 * k) + rbyte(t, 23 + 4 * k)) * 0.5f;
                 else continue;                    /* the column passes through a gap in the robot */
             }
         }
@@ -1278,12 +1309,7 @@ static void fire(Game *g, const Input *in)
     g->ui.blast_kind = hot ? 2 : 1;
     g->ui.blast_scale = (float)(g->spr_hit_h) / (34.0f * UI_SCALE);
     if (r->hp <= 0) {                                        /* destroyed 0x0B670 */
-        r->alive = 0;
-        spawn_fx(g, r->x, r->y);
-        game_sound(g, SND_BLAST);                            /* 0x05EE6: explosion sound + BLAST frames */
-        if (r->type == 8) g->gar_state++;                    /* Gar */
-        g->fl.robots_left--;
-        if (g->engaged == best) g->engaged = -1;
+        robot_destroyed(g, best);
     }
 }
 
@@ -1329,7 +1355,7 @@ static void classic_move(Game *g, const Input *in, float move, float turn_rate, 
     if (act >= 3) { pl->a += act == 4 ? 1.5707963f : -1.5707963f; return; }
     static const int dx[5] = { 0, 0, 1, 0, -1 }, dy[5] = { 0, -1, 0, 1, 0 };
     int h = ui_heading(g), sx = act == 1 ? dx[h] : -dx[h], sy = act == 1 ? dy[h] : -dy[h];
-    if (robot_at(g, (int)pl->x + sx, (int)pl->y + sy) >= 0) {        /* a robot blocks the cell */
+    if (robot_blocks(g, (int)pl->x + sx, (int)pl->y + sy)) {         /* a robot blocks the cell */
         if (!g->bumping) game_sound(g, SND_BUMP);
         g->bumping = 1;
         return;
@@ -1348,6 +1374,7 @@ void game_update(Game *g, const Input *in, float dt)
         Hotspot *b = &g->ui.hs[6];
         ui_click(g, (b->x0 + b->x1) / 2, (b->y0 + b->y1) / 2, 1);
     }
+    if (g->ui.paused && in->use) { g->ui.paused = 0; return; }          /* "press any button to continue" */
     if (g->ui.paused || g->ui.prompt) return;     /* pause button / YES-NO question: everything stops */
     g->time += dt;
     if (in->floor_delta) game_load_floor(g, g->floor + in->floor_delta);
@@ -1411,12 +1438,13 @@ void game_update(Game *g, const Input *in, float dt)
         int cx = (int)pl->x, cy = (int)pl->y;
         if (cx != g->last_cx || cy != g->last_cy) {
             g->last_cx = cx; g->last_cy = cy;
+            g->ui.sel = -1;               /* choosing is over once the Viper moves on (0x0720C waits for the second click) */
             game_asound(g, 0x1A);         /* Amiga: the step (VX2 0x197F8 after every move, sample 23) */
             if (g->ui.lmode == 1) game_plot(g, cx, cy, 1);          /* 0x0A9EA: plotter on */
             int ri = robot_at(g, cx, cy);
             if (ri >= 0) push_robot(g, ri, cx, cy);
             int c = (g->maze.cell[cy][cx] >> 4) & 0x7F;
-            if ((g->maze.cell[cy][cx] & 15) == 2 && c >= 0x3B && c <= 0x40) trap(g, c);
+            if ((g->maze.cell[cy][cx] & 15) != 3 && c >= 0x3B && c <= 0x40) trap(g, c);      /* rooms too (0x04D54) */
             if ((g->maze.cell[cy][cx] & 15) == 3) game_sound(g, SND_DOOR);   /* 0x0BFDA after a door step */
             /* port addition: walking over an object picks it up into the first free
              * holding box; the original way (object window -> holding box) stays. In the
